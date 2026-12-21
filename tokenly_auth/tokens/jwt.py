@@ -74,7 +74,7 @@ class jwtHandler:
         return {
             "access_token": access_token,
             "refresh_token": raw_refresh_token,
-            "refresh_days": refresh_days
+            "refresh_days": refresh_days,
         }
 
     def verifyJwt(self, token: str) -> dict:

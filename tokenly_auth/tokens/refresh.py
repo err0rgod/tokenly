@@ -11,7 +11,7 @@ class RefreshManager:
     """
     Utility for managing refresh token security operations.
     """
-        
+
     def hash_refresh_token(self, raw_refresh_token: str) -> str:
         """
         Hashes a raw refresh token for secure database storage and comparison.

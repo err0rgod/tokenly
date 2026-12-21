@@ -51,8 +51,8 @@ Requires Python 3.9+. Dependencies: `pyjwt`, `argon2-cffi`, `revlimiter`.
 from tokenly_auth import Security
 
 hashed = Security["hash"]("my_secure_password")
-is_valid = Security["verify"]("my_secure_password", hashed)   # True
-is_valid = Security["verify"]("wrong_password", hashed)       # False
+is_valid = Security["verify"]("my_secure_password", hashed)  # True
+is_valid = Security["verify"]("wrong_password", hashed)  # False
 
 # Change password: verify the old one, hash the new one
 new_hash = Security["reset"](hashed, "my_secure_password", "a_better_password")
@@ -77,15 +77,15 @@ tokens = handler.createJwt(sub="user_id_123")
 # }
 
 payload = handler.verifyJwt(tokens["access_token"])
-payload["sub"]   # "user_id_123"
-payload["jti"]   # unique token id — store this if you need revocation
+payload["sub"]  # "user_id_123"
+payload["jti"]  # unique token id — store this if you need revocation
 ```
 
 The refresh token comes back **raw** and must be hashed before storage:
 
 ```python
 session = SessionManager()
-stored = session.hash_refresh_token(tokens["refresh_token"])   # sha256 hex, safe to persist
+stored = session.hash_refresh_token(tokens["refresh_token"])  # sha256 hex, safe to persist
 ```
 
 > Rotate on every use: verify the submitted raw token against the stored hash, then issue a new
@@ -114,6 +114,7 @@ from tokenly_auth import require_auth, TokenHandler
 
 handler = TokenHandler(SECRET_KEY="a-long-random-secret-at-least-32-bytes")
 
+
 @require_auth(jwt_handler=handler)
 def protected_route(payload):
     return f"Hello {payload['sub']}"
@@ -128,9 +129,9 @@ three-line adapter (see the docs).
 ```python
 from tokenly_auth import validate_creds_structure
 
+
 @validate_creds_structure
-def signup(username: str, password: str):
-    ...   # only reached if both pass the policy
+def signup(username: str, password: str): ...  # only reached if both pass the policy
 ```
 
 Default policy: username 3–15 alphanumeric characters; password ≥ 8 chars with upper, lower,

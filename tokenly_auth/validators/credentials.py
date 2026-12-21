@@ -6,8 +6,6 @@ Ensures that usernames and passwords meet specific length and complexity require
 from functools import wraps
 
 
-
-
 def validate_creds_structure(func):
     """
     Decorator to validate the structure of user credentials (username and password).
@@ -33,7 +31,7 @@ def validate_creds_structure(func):
     """
 
     @wraps(func)
-    def wrapper(user_name : str,password : str, *args, **kwargs):
+    def wrapper(user_name: str, password: str, *args, **kwargs):
         """
         Internal wrapper that performs credential validation.
 
@@ -69,6 +67,6 @@ def validate_creds_structure(func):
         if not any(char in "!@#$%^&*()-_=+[]{}|;:,.<>?/" for char in password):
             raise ValueError("Password must contain at least one special character")
 
-        return func(user_name,password, *args, **kwargs)
+        return func(user_name, password, *args, **kwargs)
 
     return wrapper

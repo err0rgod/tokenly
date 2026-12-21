@@ -31,7 +31,13 @@ def hash_password(password: str, user_id: Optional[str] = None) -> str:
     return ph.hash(password)
 
 
-def verifyPassword(password: str, hash: str, user_id: Optional[str] = None, locked_until: Optional[datetime] = None, failed_attempts: Optional[int] = 0) -> bool:
+def verifyPassword(
+    password: str,
+    hash: str,
+    user_id: Optional[str] = None,
+    locked_until: Optional[datetime] = None,
+    failed_attempts: Optional[int] = 0,
+) -> bool:
     """
     Verifies a plain-text password against a stored hash.
 
@@ -52,7 +58,7 @@ def verifyPassword(password: str, hash: str, user_id: Optional[str] = None, lock
     if locked_until and now < locked_until:
         logger.warning(f"account locked of user {user_id}")
         raise ValueError("Account Locked Try again Later.")
-    
+
     try:
         # Argon2 verify expects (hash, password)
         return ph.verify(hash, password)
@@ -61,11 +67,9 @@ def verifyPassword(password: str, hash: str, user_id: Optional[str] = None, lock
         return False
 
 
-
-
-        
-
-def resetPassword(old_hash: str, old_password_plain: str, new_password: str, user_id: Optional[str] = None) -> str:
+def resetPassword(
+    old_hash: str, old_password_plain: str, new_password: str, user_id: Optional[str] = None
+) -> str:
     """
     Utility to verify old password and generate a new hash.
 
@@ -81,7 +85,7 @@ def resetPassword(old_hash: str, old_password_plain: str, new_password: str, use
     is_valid = verifyPassword(old_password_plain, old_hash, user_id=user_id)
     if not is_valid:
         raise ValueError("Invalid Password")
-    
+
     return hash_password(new_password, user_id=user_id)
 
 
