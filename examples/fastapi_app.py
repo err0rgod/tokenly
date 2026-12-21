@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from contextlib import asynccontextmanager, closing
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
@@ -26,6 +28,7 @@ bearer = HTTPBearer(auto_error=False)
 # A fresh key per run keeps this local, single-process demo self-contained.
 tokens = JWTHandler(SECRET_KEY=secrets.token_urlsafe(32))
 sessions = RefreshManager()
+DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
 
 
 class Credentials(BaseModel):
@@ -49,10 +52,20 @@ async def lifespan(app: FastAPI):
                 family_id TEXT NOT NULL, issued_at REAL NOT NULL, expires_at REAL NOT NULL
             );
         """)
+        # Also support databases created by the first version of this example.
+        columns = {row[1] for row in db.execute("PRAGMA table_info(refresh_sessions)")}
+        if "rotated" not in columns:
+            db.execute("ALTER TABLE refresh_sessions ADD COLUMN rotated INTEGER NOT NULL DEFAULT 0")
     yield
 
 
 app = FastAPI(title="Tokenly example", lifespan=lifespan)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    # Default validation details can include submitted passwords or tokens.
+    return JSONResponse(status_code=422, content={"detail": "Invalid request body"})
 
 
 @app.post("/signup", status_code=201)
@@ -76,7 +89,8 @@ def signup(data: Credentials):
 
 def issue_pair(db, session: RefreshSession):
     db.execute(
-        "INSERT INTO refresh_sessions VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO refresh_sessions (token_hash, sub, jti, family_id, issued_at, expires_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
         (
             session.token_hash,
             session.sub,
@@ -100,7 +114,9 @@ def login(data: Credentials):
         user = db.execute(
             "SELECT id, password_hash FROM users WHERE username = ?", (data.username,)
         ).fetchone()
-        if not user or not verify_password(data.password, user[1]):
+        # Do the same password hashing work for unknown usernames.
+        valid = verify_password(data.password, user[1] if user else DUMMY_HASH)
+        if not user or not valid:
             raise HTTPException(401, "Invalid credentials")
         return issue_pair(db, sessions.new_session(sub=str(user[0])))
 
@@ -117,6 +133,11 @@ def refresh(data: Refresh):
         ).fetchone()
         if not row:
             raise HTTPException(401, "Invalid or expired refresh token")
+        if row["rotated"]:
+            db.execute("DELETE FROM refresh_sessions WHERE family_id = ?", (row["family_id"],))
+            # Raising inside the transaction would otherwise roll back the revocation.
+            db.commit()
+            raise HTTPException(401, "Invalid or expired refresh token")
         current = RefreshSession(
             raw_token=data.refresh_token,
             token_hash=row["token_hash"],
@@ -130,7 +151,7 @@ def refresh(data: Refresh):
             rotated = sessions.rotate(current, data.refresh_token)
         except TokenlyError as exc:
             raise HTTPException(401, "Invalid or expired refresh token") from exc
-        db.execute("DELETE FROM refresh_sessions WHERE token_hash = ?", (digest,))
+        db.execute("UPDATE refresh_sessions SET rotated = 1 WHERE token_hash = ?", (digest,))
         return issue_pair(db, rotated)
 
 
