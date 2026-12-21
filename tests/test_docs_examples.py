@@ -110,12 +110,15 @@ def test_readme_refresh_rotation():
         manager.rotate(rotated, session.raw_token)
 
 
-def test_readme_rate_limiting():
+def test_readme_rate_limiting(monkeypatch):
+    now = 100.0
+    monkeypatch.setattr("tokenly_auth.storage.time.monotonic", lambda: now)
     limiter = RateLimiter(storage_client=InMemoryRateLimitStore(), max_requests=5, window=60)
 
     for _ in range(5):
         assert limiter.check(identifier="203.0.113.7", action="login").allowed is True
 
+    now += 55.5  # 4.5 seconds remain, rounded up to 5.
     result = limiter.check(identifier="203.0.113.7", action="login")
     assert result.allowed is False
     headers = result.headers()
@@ -126,7 +129,7 @@ def test_readme_rate_limiting():
     # The raising style still works and carries retry_after.
     with pytest.raises(RateLimitExceeded) as exc_info:
         limiter.check_limit(identifier="203.0.113.7", action="login")
-    assert exc_info.value.retry_after == 60
+    assert exc_info.value.retry_after == result.reset_after == 5
 
 
 def test_readme_bring_your_own_store():

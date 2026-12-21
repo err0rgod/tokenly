@@ -155,14 +155,15 @@ class RateLimiter:
 
         Raises:
             RateLimitExceeded: If the rate limit has been exceeded. The error's
-                ``retry_after`` attribute carries the limiter's window in seconds.
+                ``retry_after`` attribute reports seconds until reset, falling back to the
+                configured window when the store provides no usable TTL.
         """
         result = self.check(identifier, action)
 
         if not result.allowed:
             raise RateLimitExceeded(
-                f"Rate limit exceeded. Try again in {self.window} seconds",
-                retry_after=self.window,
+                f"Rate limit exceeded. Try again in {result.reset_after} seconds",
+                retry_after=result.reset_after,
             )
 
         return result.used
