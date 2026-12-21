@@ -56,7 +56,7 @@ dev = [
 
 [project.urls]
 "Homepage" = "https://github.com/err0rgod/tokenly"
-"Documentation" = "https://err0rgod.github.io/tokenly-auth-docs/"
+"Documentation" = "https://tokenly.nirbhay.me/"
 "Bug Tracker" = "https://github.com/err0rgod/tokenly/issues"
 "Changelog" = "https://github.com/err0rgod/tokenly/blob/main/CHANGELOG.md"
 "Source" = "https://github.com/err0rgod/tokenly"

@@ -1,3 +1,5 @@
+<img src="./assets/icon.svg" alt="Tokenly" width="48" height="48" />
+
 # Tokenly Auth
 
 **Database-agnostic authentication primitives for Python: Argon2id hashing, JWTs, refresh-token rotation, and rate limiting, with zero ORM opinions.**
@@ -6,7 +8,7 @@
 [![PyPI](https://img.shields.io/pypi/v/tokenly-auth.svg)](https://pypi.org/project/tokenly-auth/)
 [![Python versions](https://img.shields.io/pypi/pyversions/tokenly-auth.svg)](https://pypi.org/project/tokenly-auth/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-live-brightgreen.svg)](https://err0rgod.github.io/tokenly-auth-docs/)
+[![Docs](https://img.shields.io/badge/docs-live-brightgreen.svg)](https://tokenly.nirbhay.me/)
 
 ---
 
@@ -365,7 +367,7 @@ ruff check .
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the PR flow, [CHANGELOG.md](CHANGELOG.md) for release
-history, and the [documentation site](https://err0rgod.github.io/tokenly-auth-docs/) for guides.
+history, and the [documentation site](https://tokenly.nirbhay.me/) for guides.
 
 ## License
 
