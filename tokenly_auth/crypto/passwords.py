@@ -9,7 +9,6 @@ from argon2 import PasswordHasher
 import argon2.exceptions
 from datetime import datetime, timezone
 import logging
-import warnings
 
 from tokenly_auth.exceptions import AccountLockedError, InvalidCredentialsError
 
@@ -70,34 +69,6 @@ def verify_password(
         return False
 
 
-def verifyPassword(
-    password: str,
-    hash: str,
-    user_id: Optional[str] = None,
-    locked_until: Optional[datetime] = None,
-    failed_attempts: Optional[int] = 0,
-) -> bool:
-    """
-    Deprecated alias for :func:`verify_password`.
-
-    .. deprecated:: 2.0.0
-        Use :func:`verify_password` instead; this alias emits a
-        ``DeprecationWarning`` and will be removed in a future major release.
-    """
-    warnings.warn(
-        "verifyPassword is deprecated, use verify_password instead",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return verify_password(
-        password,
-        hash,
-        user_id=user_id,
-        locked_until=locked_until,
-        failed_attempts=failed_attempts,
-    )
-
-
 def reset_password(
     old_hash: str, old_password_plain: str, new_password: str, user_id: Optional[str] = None
 ) -> str:
@@ -121,24 +92,6 @@ def reset_password(
         raise InvalidCredentialsError("Invalid Password")
 
     return hash_password(new_password, user_id=user_id)
-
-
-def resetPassword(
-    old_hash: str, old_password_plain: str, new_password: str, user_id: Optional[str] = None
-) -> str:
-    """
-    Deprecated alias for :func:`reset_password`.
-
-    .. deprecated:: 2.0.0
-        Use :func:`reset_password` instead; this alias emits a
-        ``DeprecationWarning`` and will be removed in a future major release.
-    """
-    warnings.warn(
-        "resetPassword is deprecated, use reset_password instead",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return reset_password(old_hash, old_password_plain, new_password, user_id=user_id)
 
 
 def needs_password_rehash(stored_hash: str) -> bool:

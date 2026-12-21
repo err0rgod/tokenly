@@ -63,9 +63,7 @@ new_hash = reset_password(hashed, "my_secure_password", "a_better_password")
 Hashes are Argon2id (`$argon2id$...`) with library-default parameters. Store the returned string
 in whatever column you like; it is self-describing, so future parameter upgrades never
 invalidate existing hashes. `needs_password_rehash` and `verify_and_rehash` detect and upgrade
-older hashes on login. A `Security` dict with the same functions (`Security["hash_password"]`,
-`Security["verify_password"]`, `Security["reset_password"]`, ...) remains for the 1.x calling
-style.
+older hashes on login.
 
 ### 2. Access tokens with claims and revocation
 
@@ -356,9 +354,9 @@ Every primitive is small and covered by tests. If you find a gap, see [SECURITY.
 
 ---
 
-## Status & deprecation policy
+## Status & migration notes
 
-`2.0.0` is the current release. It shipped:
+`3.0.0` is the current release. 2.0.0 shipped:
 
 - a typed exception hierarchy rooted at `TokenlyError`, still `ValueError`-compatible (#3)
 - JWT claims (`iss` / `aud` / `nbf` / `scopes` / `roles` / custom claims) and an `is_revoked` callback (#4)
@@ -370,12 +368,14 @@ Every primitive is small and covered by tests. If you find a gap, see [SECURITY.
 - an OTP layer (`generate_otp` / `hash_otp` / `verify_otp` / `OtpRecord`) (#14)
 - PEP 8 canonical names across the public API (#8)
 
-**Deprecation policy.** The pre-2.0 names still work: `verifyPassword`, `resetPassword`,
-`jwtHandler`, `createJwt`, `verifyJwt`, the `isBlacklisted` flag, `RateLimiter.maxRequests`,
-and the `Security["verify"]` / `Security["reset"]` keys each emit exactly one
-`DeprecationWarning` per call and delegate to the canonical equivalent. They will be removed
-in a future major release; migrate at your own pace and pin accordingly. `TokenHandler` and
-`SessionManager` are plain aliases with no warning and stay for good.
+**Migrating from 2.x.** 3.0.0 removed the deprecated pre-2.0 aliases (#16). Rename any
+remaining uses: `verifyPassword` -> `verify_password`, `resetPassword` -> `reset_password`,
+`jwtHandler` -> `JWTHandler`, `createJwt` / `verifyJwt` -> `create_jwt` / `verify_jwt`,
+`require_auth(isBlacklisted=...)` -> `require_auth(is_revoked=...)`, and
+`RateLimiter.maxRequests` -> `RateLimiter.max_requests`. The `Security` dict is gone; import
+`hash_password`, `verify_password`, `reset_password`, `needs_password_rehash`, and
+`verify_and_rehash` directly from `tokenly_auth`. `TokenHandler` and `SessionManager` remain
+warning-free aliases of `JWTHandler` and `RefreshManager`.
 
 ---
 

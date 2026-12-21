@@ -16,10 +16,8 @@ from tokenly_auth.crypto.passwords import (
     reset_password,
     needs_password_rehash,
     verify_and_rehash,
-    verifyPassword,
-    resetPassword,
 )
-from tokenly_auth.tokens.jwt import JWTHandler, jwtHandler
+from tokenly_auth.tokens.jwt import JWTHandler
 from tokenly_auth.tokens.refresh import RefreshManager, RefreshSession
 from tokenly_auth.middleware.auth import require_auth
 from tokenly_auth.middleware.ratelimit import RateLimiter, RateLimitResult
@@ -34,25 +32,11 @@ from tokenly_auth.validators.policies import (
     validate_username,
 )
 
-# Clean API Aliases
-# Deprecated keys ("verify", "reset") point at the deprecated wrappers so
-# callers get the DeprecationWarning; canonical keys map to the real functions.
-Security = {
-    "hash": hash_password,
-    "hash_password": hash_password,
-    "verify_password": verify_password,
-    "reset_password": reset_password,
-    "needs_rehash": needs_password_rehash,
-    "verify_and_rehash": verify_and_rehash,
-    "verify": verifyPassword,
-    "reset": resetPassword,
-}
-
 # Standardized Naming Aliases (clean names, no deprecation warning)
 TokenHandler = JWTHandler
 SessionManager = RefreshManager
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
 __all__ = [
     "TokenlyError",
     "InvalidTokenError",
@@ -88,12 +72,6 @@ __all__ = [
     "hash_otp",
     "verify_otp",
     "OtpRecord",
-    "Security",
     "TokenHandler",
     "SessionManager",
-    # Deprecated names - kept working with a DeprecationWarning, removal
-    # planned for a future major release.
-    "verifyPassword",
-    "resetPassword",
-    "jwtHandler",
 ]

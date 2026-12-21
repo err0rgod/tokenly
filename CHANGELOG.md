@@ -9,6 +9,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - Runnable FastAPI example with SQLite signup, login, refresh token rotation and a protected route.
 
+## [3.0.0] - 2026-12-21
+
+### Removed
+- All deprecated pre-2.0 aliases kept working since 2.0.0 via `DeprecationWarning` (#16).
+  Migrate each removed name to its 2.0.0 replacement:
+  - `verifyPassword` -> `verify_password`
+  - `resetPassword` -> `reset_password`
+  - `jwtHandler` -> `JWTHandler`
+  - `JWTHandler.createJwt` -> `JWTHandler.create_jwt`
+  - `JWTHandler.verifyJwt` -> `JWTHandler.verify_jwt`
+  - `require_auth(isBlacklisted=...)`, including the 1.x positional flag shim, ->
+    `require_auth(is_revoked=...)` with a callable receiving the decoded payload
+  - `RateLimiter.maxRequests` (read and write) -> `RateLimiter.max_requests`
+  - The `Security` alias dict -> import `hash_password`, `verify_password`, `reset_password`,
+    `needs_password_rehash`, and `verify_and_rehash` directly from `tokenly_auth`
+- `tests/test_deprecations.py`, which existed solely to pin the removed aliases.
+
+  Note: `TokenHandler` and `SessionManager` remain warning-free aliases of `JWTHandler` and
+  `RefreshManager`; they were never deprecated and are not part of this removal.
+
 ## [2.0.0] - 2026-12-21
 
 ### Added
