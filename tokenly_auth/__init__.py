@@ -20,7 +20,8 @@ from tokenly_auth.crypto.passwords import (
 from tokenly_auth.tokens.jwt import jwtHandler
 from tokenly_auth.tokens.refresh import RefreshManager, RefreshSession
 from tokenly_auth.middleware.auth import require_auth
-from tokenly_auth.middleware.ratelimit import RateLimiter
+from tokenly_auth.middleware.ratelimit import RateLimiter, RateLimitResult
+from tokenly_auth.storage import InMemoryRateLimitStore, RateLimitStore, RevocationStore
 from tokenly_auth.validators.credentials import validate_creds_structure
 
 # Clean API Aliases
@@ -57,6 +58,10 @@ __all__ = [
     "RefreshManager",
     "RefreshSession",
     "RateLimiter",
+    "RateLimitResult",
+    "RateLimitStore",
+    "RevocationStore",
+    "InMemoryRateLimitStore",
     "require_auth",
     "validate_creds_structure",
     "Security",
