@@ -9,6 +9,9 @@ from argon2 import PasswordHasher
 import argon2.exceptions
 from datetime import datetime, timezone
 import logging
+import warnings
+
+from tokenly_auth.exceptions import AccountLockedError, InvalidCredentialsError
 
 # Initializing the password hashing and logging objects
 ph = PasswordHasher()
@@ -31,7 +34,13 @@ def hash_password(password: str, user_id: Optional[str] = None) -> str:
     return ph.hash(password)
 
 
-def verifyPassword(password: str, hash: str, user_id: Optional[str] = None, locked_until: Optional[datetime] = None, failed_attempts: Optional[int] = 0) -> bool:
+def verify_password(
+    password: str,
+    hash: str,
+    user_id: Optional[str] = None,
+    locked_until: Optional[datetime] = None,
+    failed_attempts: Optional[int] = 0,
+) -> bool:
     """
     Verifies a plain-text password against a stored hash.
 
@@ -46,13 +55,13 @@ def verifyPassword(password: str, hash: str, user_id: Optional[str] = None, lock
         bool: True if verification succeeds, False otherwise.
 
     Raises:
-        ValueError: If the account is currently locked.
+        AccountLockedError: If the account is currently locked.
     """
     now = datetime.now(timezone.utc)
     if locked_until and now < locked_until:
         logger.warning(f"account locked of user {user_id}")
-        raise ValueError("Account Locked Try again Later.")
-    
+        raise AccountLockedError("Account Locked Try again Later.")
+
     try:
         # Argon2 verify expects (hash, password)
         return ph.verify(hash, password)
@@ -61,11 +70,37 @@ def verifyPassword(password: str, hash: str, user_id: Optional[str] = None, lock
         return False
 
 
+def verifyPassword(
+    password: str,
+    hash: str,
+    user_id: Optional[str] = None,
+    locked_until: Optional[datetime] = None,
+    failed_attempts: Optional[int] = 0,
+) -> bool:
+    """
+    Deprecated alias for :func:`verify_password`.
+
+    .. deprecated:: 2.0.0
+        Use :func:`verify_password` instead; this alias emits a
+        ``DeprecationWarning`` and will be removed in a future major release.
+    """
+    warnings.warn(
+        "verifyPassword is deprecated, use verify_password instead",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return verify_password(
+        password,
+        hash,
+        user_id=user_id,
+        locked_until=locked_until,
+        failed_attempts=failed_attempts,
+    )
 
 
-        
-
-def resetPassword(old_hash: str, old_password_plain: str, new_password: str, user_id: Optional[str] = None) -> str:
+def reset_password(
+    old_hash: str, old_password_plain: str, new_password: str, user_id: Optional[str] = None
+) -> str:
     """
     Utility to verify old password and generate a new hash.
 
@@ -77,12 +112,33 @@ def resetPassword(old_hash: str, old_password_plain: str, new_password: str, use
 
     Returns:
         str: New password hash.
+
+    Raises:
+        InvalidCredentialsError: If the old password does not match the stored hash.
     """
-    is_valid = verifyPassword(old_password_plain, old_hash, user_id=user_id)
+    is_valid = verify_password(old_password_plain, old_hash, user_id=user_id)
     if not is_valid:
-        raise ValueError("Invalid Password")
-    
+        raise InvalidCredentialsError("Invalid Password")
+
     return hash_password(new_password, user_id=user_id)
+
+
+def resetPassword(
+    old_hash: str, old_password_plain: str, new_password: str, user_id: Optional[str] = None
+) -> str:
+    """
+    Deprecated alias for :func:`reset_password`.
+
+    .. deprecated:: 2.0.0
+        Use :func:`reset_password` instead; this alias emits a
+        ``DeprecationWarning`` and will be removed in a future major release.
+    """
+    warnings.warn(
+        "resetPassword is deprecated, use reset_password instead",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return reset_password(old_hash, old_password_plain, new_password, user_id=user_id)
 
 
 def needs_password_rehash(stored_hash: str) -> bool:
@@ -113,7 +169,7 @@ def verify_and_rehash(
 ) -> Tuple[bool, Optional[str]]:
     """Verifies a password and, when the stored hash is outdated, produces a fresh one.
 
-    Delegates verification to :func:`verifyPassword` so that existing account-lock
+    Delegates verification to :func:`verify_password` so that existing account-lock
     behaviour and audit logging are preserved.  A new hash is only produced when
     verification succeeds **and** :func:`needs_password_rehash` signals an upgrade is
     needed; callers should persist the new hash before the next login attempt.
@@ -121,7 +177,7 @@ def verify_and_rehash(
     Args:
         password (str): The plain-text password supplied by the user.
         stored_hash (str): The Argon2 hash string retrieved from persistent storage.
-        user_id (str, optional): User identifier forwarded to :func:`verifyPassword`
+        user_id (str, optional): User identifier forwarded to :func:`verify_password`
             for logging purposes.
 
     Returns:
@@ -129,10 +185,10 @@ def verify_and_rehash(
             - ``(True, new_hash)`` — password is valid and the hash was upgraded.
             - ``(True, None)``     — password is valid and the hash is already current.
             - ``(False, None)``    — password does not match (or the account is locked,
-              in which case :func:`verifyPassword` raises :class:`ValueError` before this
-              function returns).
+              in which case :func:`verify_password` raises :class:`AccountLockedError`
+              before this function returns).
     """
-    is_valid = verifyPassword(password, stored_hash, user_id=user_id)
+    is_valid = verify_password(password, stored_hash, user_id=user_id)
     if not is_valid:
         return (False, None)
     if needs_password_rehash(stored_hash):

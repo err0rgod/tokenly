@@ -1,11 +1,17 @@
 """
 Validation module for checking the structural integrity of user credentials.
 Ensures that usernames and passwords meet specific length and complexity requirements.
+
+The decorator delegates to :func:`tokenly_auth.validators.policies.validate_username`
+and :func:`tokenly_auth.validators.policies.validate_password` with the default
+policies, which reproduce the exact rules and messages this module has always
+enforced.
 """
 
 from functools import wraps
 
-
+from tokenly_auth.exceptions import InvalidCredentialsError
+from tokenly_auth.validators.policies import validate_password, validate_username
 
 
 def validate_creds_structure(func):
@@ -29,11 +35,11 @@ def validate_creds_structure(func):
         Callable: The wrapped function with validation logic.
 
     Raises:
-        ValueError: If any validation rule is violated.
+        InvalidCredentialsError: If any validation rule is violated.
     """
 
     @wraps(func)
-    def wrapper(user_name : str,password : str, *args, **kwargs):
+    def wrapper(user_name: str, password: str, *args, **kwargs):
         """
         Internal wrapper that performs credential validation.
 
@@ -46,29 +52,11 @@ def validate_creds_structure(func):
             Any: The result of the decorated function if validation passes.
         """
         if not user_name or not password:
-            raise ValueError("Username and password are required")
+            raise InvalidCredentialsError("Username and password are required")
 
-        if len(user_name) < 3 or len(user_name) > 15:
-            raise ValueError("Username must be between 3 and 15 characters")
+        validate_username(user_name)
+        validate_password(password)
 
-        if not user_name.isalnum():
-            raise ValueError("Username must be alphanumeric; no special characters allowed")
-
-        if len(password) < 8:
-            raise ValueError("Password must be at least 8 characters long")
-
-        if not any(char.isupper() for char in password):
-            raise ValueError("Password must contain at least one uppercase letter")
-
-        if not any(char.islower() for char in password):
-            raise ValueError("Password must contain at least one lowercase letter")
-
-        if not any(char.isdigit() for char in password):
-            raise ValueError("Password must contain at least one digit")
-
-        if not any(char in "!@#$%^&*()-_=+[]{}|;:,.<>?/" for char in password):
-            raise ValueError("Password must contain at least one special character")
-
-        return func(user_name,password, *args, **kwargs)
+        return func(user_name, password, *args, **kwargs)
 
     return wrapper

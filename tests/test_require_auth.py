@@ -1,8 +1,10 @@
 """Tests for the require_auth decorator."""
 
+import warnings
+
 import pytest
 
-from tokenly_auth import TokenHandler, require_auth
+from tokenly_auth import RevokedTokenError, TokenHandler, require_auth
 
 SECRET = "unit-test-secret-key-long-enough-for-hs256"
 
@@ -14,7 +16,7 @@ def handler():
 
 @pytest.fixture()
 def token(handler):
-    return handler.createJwt(sub="user-42")["access_token"]
+    return handler.create_jwt(sub="user-42")["access_token"]
 
 
 def test_passes_payload_to_wrapped_function(handler, token):
@@ -55,7 +57,7 @@ def test_rejects_token_signed_with_another_key(token):
 
 
 def test_rejects_revoked_token(handler, token):
-    @require_auth(jwt_handler=handler, isBlacklisted=True)
+    @require_auth(jwt_handler=handler, is_revoked=lambda payload: True)
     def route(payload):  # pragma: no cover - never reached
         return payload
 
@@ -71,3 +73,39 @@ def test_preserves_function_metadata(handler):
 
     assert my_route.__name__ == "my_route"
     assert my_route.__doc__ == "Docstring survives."
+
+
+# ---------------------------------------------------------------------------
+# 1.x positional compatibility
+# ---------------------------------------------------------------------------
+
+
+def test_positional_true_routes_to_legacy_isBlacklisted(handler, token):
+    """1.x style `require_auth(handler, True)` must warn and reject, not TypeError."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+
+        @require_auth(handler, True)
+        def route(payload):  # pragma: no cover - never reached
+            return payload
+
+    hits = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+    assert len(hits) == 1
+    assert "is_revoked" in str(hits[0].message)
+    assert hits[0].filename == __file__
+
+    with pytest.raises(RevokedTokenError, match="Token has been revoked"):
+        route(token)
+
+
+def test_positional_false_behaves_like_legacy_default(handler, token):
+    """1.x style `require_auth(handler, False)` silently keeps authenticating."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+
+        @require_auth(handler, False)
+        def route(payload):
+            return payload["sub"]
+
+    assert route(token) == "user-42"
+    assert [w for w in caught if issubclass(w.category, DeprecationWarning)] == []
