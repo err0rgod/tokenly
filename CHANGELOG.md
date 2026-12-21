@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - Runnable FastAPI example with SQLite signup, login, refresh token rotation and a protected route.
+- FastAPI example: rotation leeway window (`ROTATION_LEEWAY_SECONDS`, default 10). Replaying
+  a just-rotated refresh token inside the window re-rotates the family's active row and
+  returns a fresh pair instead of revoking the whole family, so concurrent double-submits
+  no longer log the user out. Setting it to 0 restores strict revoke-on-every-replay.
 
 ## [3.0.0] - 2026-12-21
 
