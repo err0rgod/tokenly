@@ -67,4 +67,28 @@ class ExpiredOtpError(TokenlyError):
 
 
 class InsufficientScopeError(TokenlyError):
-    """Raised when a token lacks the scopes or roles required for an action."""
+    """Raised when a token lacks the scopes or roles required for an action.
+
+    Attributes:
+        required (Optional[set]): The full set of scopes or roles that were demanded.
+        missing (Optional[set]): The subset of ``required`` the token did not carry.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        required: Optional[set] = None,
+        missing: Optional[set] = None,
+    ) -> None:
+        """Initializes the error with a message and structured scope details.
+
+        Args:
+            message (str): Human-readable error description.
+            required (set, optional): Every scope or role the caller demanded.
+                Defaults to None.
+            missing (set, optional): The scopes or roles absent from the token.
+                Defaults to None.
+        """
+        super().__init__(message)
+        self.required = required
+        self.missing = missing

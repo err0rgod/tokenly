@@ -4,7 +4,7 @@ Integrates with jwtHandler and handleJwtBlacklist to verify access tokens.
 """
 
 from functools import wraps
-from typing import Optional
+from typing import Callable, Optional
 from tokenly_auth.tokens.jwt import jwtHandler
 from tokenly_auth.exceptions import InvalidTokenError, RevokedTokenError
 import logging
@@ -12,16 +12,26 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def require_auth(jwt_handler: jwtHandler, isBlacklisted: Optional[bool] = False):
+def require_auth(
+    jwt_handler: jwtHandler,
+    isBlacklisted: Optional[bool] = False,
+    is_revoked: Optional[Callable[[dict], bool]] = None,
+):
     """
     Decorator to enforce JWT authentication on a function.
 
-    Verifies the provided JWT token using the jwt_handler and checks if the token
-    is blacklisted using the optional blacklist_manager.
+    Verifies the provided JWT token using the jwt_handler. Revocation can be
+    checked two ways: the legacy ``isBlacklisted`` flag, or the ``is_revoked``
+    callback which is passed through to ``jwt_handler.verifyJwt`` and receives
+    the decoded payload.
 
     Args:
         jwt_handler (jwtHandler): Instance of jwtHandler to verify tokens.
-        blacklist_manager (handleJwtBlacklist, optional): Manager to check for revoked tokens.
+        isBlacklisted (bool, optional): Legacy flag; when True every token is
+            rejected as revoked. Defaults to False.
+        is_revoked (callable, optional): ``is_revoked(payload) -> bool`` checked
+            against the decoded payload; truthy means the token was revoked.
+            Stays optional forever - None (the default) skips the check.
 
     Returns:
         Callable: The decorated function that requires authentication.
@@ -50,8 +60,11 @@ def require_auth(jwt_handler: jwtHandler, isBlacklisted: Optional[bool] = False)
                 logger.warning("Authentication token missing")
                 raise InvalidTokenError("Authentication token is missing")
 
-            # Verify and decode JWT
-            payload = jwt_handler.verifyJwt(token)
+            # Verify and decode JWT (revocation callback is checked inside verifyJwt)
+            if is_revoked is not None:
+                payload = jwt_handler.verifyJwt(token, is_revoked=is_revoked)
+            else:
+                payload = jwt_handler.verifyJwt(token)
 
             # Check database for blacklisted JTI
             if isBlacklisted:

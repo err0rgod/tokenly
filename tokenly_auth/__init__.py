@@ -18,7 +18,7 @@ from tokenly_auth.crypto.passwords import (
     verify_and_rehash,
 )
 from tokenly_auth.tokens.jwt import jwtHandler
-from tokenly_auth.tokens.refresh import RefreshManager
+from tokenly_auth.tokens.refresh import RefreshManager, RefreshSession
 from tokenly_auth.middleware.auth import require_auth
 from tokenly_auth.middleware.ratelimit import RateLimiter
 from tokenly_auth.validators.credentials import validate_creds_structure
@@ -55,6 +55,7 @@ __all__ = [
     "verify_and_rehash",
     "jwtHandler",
     "RefreshManager",
+    "RefreshSession",
     "RateLimiter",
     "require_auth",
     "validate_creds_structure",
