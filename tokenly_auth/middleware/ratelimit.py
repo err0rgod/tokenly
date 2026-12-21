@@ -5,7 +5,6 @@ brute-force attacks or API abuse.
 """
 
 import logging
-import warnings
 from dataclasses import dataclass
 from typing import Dict
 
@@ -91,41 +90,6 @@ class RateLimiter:
         self.storage = storage_client
         self.max_requests = max_requests
         self.window = window
-
-    @property
-    def maxRequests(self) -> int:
-        """
-        Deprecated alias for :attr:`max_requests`.
-
-        .. deprecated:: 2.0.0
-            Use :attr:`max_requests` instead; reading or writing this attribute
-            emits a ``DeprecationWarning`` and it will be removed in a future
-            major release.
-        """
-        warnings.warn(
-            "RateLimiter.maxRequests is deprecated, use max_requests instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.max_requests
-
-    @maxRequests.setter
-    def maxRequests(self, value: int) -> None:
-        """
-        Deprecated writable alias for :attr:`max_requests`.
-
-        The 1.x attribute was assignable, so assignment keeps working through
-        the deprecation cycle: it warns once and updates ``max_requests``.
-
-        .. deprecated:: 2.0.0
-            Assign to :attr:`max_requests` instead.
-        """
-        warnings.warn(
-            "RateLimiter.maxRequests is deprecated, use max_requests instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        self.max_requests = value
 
     def check(self, identifier: str, action: str = "login") -> RateLimitResult:
         """

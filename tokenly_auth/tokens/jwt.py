@@ -9,7 +9,6 @@ from datetime import datetime, timedelta, timezone
 import uuid
 import logging
 import secrets
-import warnings
 
 from tokenly_auth.exceptions import (
     ExpiredTokenError,
@@ -128,21 +127,6 @@ class JWTHandler:
             "refresh_days": refresh_days,
         }
 
-    def createJwt(self, *args, **kwargs) -> dict:
-        """
-        Deprecated alias for :meth:`create_jwt`.
-
-        .. deprecated:: 2.0.0
-            Use :meth:`create_jwt` instead; this alias emits a
-            ``DeprecationWarning`` and will be removed in a future major release.
-        """
-        warnings.warn(
-            "createJwt is deprecated, use create_jwt instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.create_jwt(*args, **kwargs)
-
     def verify_jwt(
         self,
         token: str,
@@ -215,21 +199,6 @@ class JWTHandler:
 
         return decoded
 
-    def verifyJwt(self, *args, **kwargs) -> dict:
-        """
-        Deprecated alias for :meth:`verify_jwt`.
-
-        .. deprecated:: 2.0.0
-            Use :meth:`verify_jwt` instead; this alias emits a
-            ``DeprecationWarning`` and will be removed in a future major release.
-        """
-        warnings.warn(
-            "verifyJwt is deprecated, use verify_jwt instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.verify_jwt(*args, **kwargs)
-
     @staticmethod
     def _enforce_claims(decoded: dict, required: Optional[list], claim: str) -> None:
         """
@@ -254,31 +223,3 @@ class JWTHandler:
                 required=required_set,
                 missing=missing,
             )
-
-
-class jwtHandler(JWTHandler):
-    """
-    Deprecated alias for :class:`JWTHandler`.
-
-    Subclasses :class:`JWTHandler` so ``isinstance`` checks against either name
-    keep working. Instantiating it emits a ``DeprecationWarning``.
-
-    .. deprecated:: 2.0.0
-        Use :class:`JWTHandler` instead; this alias will be removed in a
-        future major release.
-    """
-
-    def __init__(self, SECRET_KEY: str, algorithm: Optional[str] = "HS256") -> None:
-        """
-        Initializes the deprecated handler, warning once, then delegates.
-
-        Args:
-            SECRET_KEY (str): Secret key for JWT.
-            algorithm (str, optional): JWT signing algorithm. Defaults to "HS256".
-        """
-        warnings.warn(
-            "jwtHandler is deprecated, use JWTHandler instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        super().__init__(SECRET_KEY, algorithm)

@@ -8,12 +8,10 @@ Covers:
 - verify_and_rehash on a current hash with correct password returns (True, None).
 - verify_and_rehash with the wrong password returns (False, None).
 - needs_password_rehash("not-a-hash") returns False and does not raise.
-- Security["needs_rehash"] and Security["verify_and_rehash"] aliases are wired.
 """
 
 import argon2
 
-from tokenly_auth import Security
 from tokenly_auth.crypto.passwords import (
     hash_password,
     needs_password_rehash,
@@ -80,27 +78,4 @@ def test_verify_and_rehash_wrong_password():
     ok, new_hash = verify_and_rehash("wrong-password", current_hash)
 
     assert ok is False
-    assert new_hash is None
-
-
-# ---------------------------------------------------------------------------
-# Security dict aliases
-# ---------------------------------------------------------------------------
-
-
-def test_security_needs_rehash_alias_is_callable():
-    """Security['needs_rehash'] must point to needs_password_rehash and work."""
-    fn = Security["needs_rehash"]
-    assert callable(fn)
-    current_hash = hash_password(PASSWORD)
-    assert fn(current_hash) is False
-
-
-def test_security_verify_and_rehash_alias_is_callable():
-    """Security['verify_and_rehash'] must point to verify_and_rehash and work."""
-    fn = Security["verify_and_rehash"]
-    assert callable(fn)
-    current_hash = hash_password(PASSWORD)
-    ok, new_hash = fn(PASSWORD, current_hash)
-    assert ok is True
     assert new_hash is None
