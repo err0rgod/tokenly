@@ -81,12 +81,36 @@ def test_replay_revokes_only_the_affected_family(client):
     independent = client.post("/login", json=creds).json()["refresh_token"]
     current = redeem(client, first).raise_for_status().json()["refresh_token"]
 
+    # Push the rotation past the leeway window: replaying now means theft.
+    with closing(sqlite3.connect(demo.DB)) as db, db:
+        db.execute("UPDATE refresh_sessions SET rotated_at = 0 WHERE rotated = 1")
     assert redeem(client, first).status_code == 401
     assert redeem(client, current).status_code == 401
+    with closing(sqlite3.connect(demo.DB)) as db:
+        [(remaining,)] = db.execute("SELECT COUNT(*) FROM refresh_sessions").fetchall()
+    assert remaining == 1  # only the independent login's family survives
     assert redeem(client, independent).status_code == 200
 
 
-def test_concurrent_replay_revokes_winning_refresh_token(client):
+def test_replay_within_leeway_returns_fresh_tokens(client):
+    assert client.post("/signup", json=creds).status_code == 201
+    first = client.post("/login", json=creds).json()["refresh_token"]
+    second = redeem(client, first).raise_for_status().json()["refresh_token"]
+
+    # Replaying the just-rotated token inside the leeway window is a benign
+    # race: the family survives and the client gets a fresh working pair.
+    replay = redeem(client, first).raise_for_status().json()
+    assert replay["refresh_token"] not in {first, second}
+    with closing(sqlite3.connect(demo.DB)) as db:
+        rows = db.execute("SELECT family_id, rotated FROM refresh_sessions").fetchall()
+        assert len({family for family, _ in rows}) == 1
+        assert [rotated for _, rotated in rows].count(0) == 1
+    assert redeem(client, replay["refresh_token"]).status_code == 200
+
+
+def test_concurrent_replay_revokes_winning_refresh_token(client, monkeypatch):
+    # Zero leeway restores strict revoke-on-replay: the losing request is theft.
+    monkeypatch.setattr(demo, "ROTATION_LEEWAY_SECONDS", 0)
     assert client.post("/signup", json=creds).status_code == 201
     raw = client.post("/login", json=creds).json()["refresh_token"]
     with ThreadPoolExecutor(2) as pool:
@@ -94,6 +118,24 @@ def test_concurrent_replay_revokes_winning_refresh_token(client):
     assert sorted(r.status_code for r in results) == [200, 401]
     winner = next(r.json() for r in results if r.status_code == 200)
     assert redeem(client, winner["refresh_token"]).status_code == 401
+
+
+def test_concurrent_replay_within_leeway_keeps_family_alive(client):
+    assert client.post("/signup", json=creds).status_code == 201
+    raw = client.post("/login", json=creds).json()["refresh_token"]
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda token: redeem(client, token), [raw, raw]))
+    # Both requests win: the loser of the lock race re-rotates the row the
+    # winner produced instead of revoking the family.
+    assert sorted(r.status_code for r in results) == [200, 200]
+    issued = {r.json()["refresh_token"] for r in results}
+    assert len(issued) == 2
+    with closing(sqlite3.connect(demo.DB)) as db:
+        [(digest,)] = db.execute(
+            "SELECT token_hash FROM refresh_sessions WHERE rotated = 0"
+        ).fetchall()
+    current = next(t for t in issued if demo.sessions.hash_refresh_token(t) == digest)
+    assert redeem(client, current).status_code == 200
 
 
 def test_expired_refresh_token(client):

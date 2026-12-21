@@ -4,6 +4,7 @@ import secrets
 import sqlite3
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager, closing
+from dataclasses import replace
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -29,6 +30,12 @@ bearer = HTTPBearer(auto_error=False)
 tokens = JWTHandler(SECRET_KEY=secrets.token_urlsafe(32))
 sessions = RefreshManager()
 DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
+# Seconds a just-rotated refresh token may be replayed without revoking its
+# family: smooths over benign double-submits (network retries, double-taps,
+# racing tabs) that strict rotation would otherwise log out. The trade-off is
+# that a stolen old token also works inside the window, so keep it short.
+# Set to 0 to restore strict revoke-on-every-replay.
+ROTATION_LEEWAY_SECONDS = 10
 
 
 class Credentials(BaseModel):
@@ -56,6 +63,9 @@ async def lifespan(app: FastAPI):
         columns = {row[1] for row in db.execute("PRAGMA table_info(refresh_sessions)")}
         if "rotated" not in columns:
             db.execute("ALTER TABLE refresh_sessions ADD COLUMN rotated INTEGER NOT NULL DEFAULT 0")
+        if "rotated_at" not in columns:
+            # Rows rotated before this column existed stay NULL: outside the leeway.
+            db.execute("ALTER TABLE refresh_sessions ADD COLUMN rotated_at REAL")
     yield
 
 
@@ -134,6 +144,29 @@ def refresh(data: Refresh):
         if not row:
             raise HTTPException(401, "Invalid or expired refresh token")
         if row["rotated"]:
+            now = datetime.now(timezone.utc).timestamp()
+            active = db.execute(
+                "SELECT * FROM refresh_sessions WHERE family_id = ? AND rotated = 0",
+                (row["family_id"],),
+            ).fetchone()
+            if (
+                active is not None
+                and row["rotated_at"] is not None
+                and now - row["rotated_at"] <= ROTATION_LEEWAY_SECONDS
+            ):
+                # Benign race (network retry, double-tap, racing tabs), not theft:
+                # keep the family alive and rotate its current active row so the
+                # replaying client still gets a working pair. Concurrent in-leeway
+                # replays serialize on BEGIN IMMEDIATE; the second rotates the row
+                # the first one produced.
+                db.execute(
+                    "UPDATE refresh_sessions SET rotated = 1, rotated_at = ? WHERE token_hash = ?",
+                    (now, active["token_hash"]),
+                )
+                fresh = replace(
+                    sessions.new_session(sub=active["sub"]), family_id=active["family_id"]
+                )
+                return issue_pair(db, fresh)
             db.execute("DELETE FROM refresh_sessions WHERE family_id = ?", (row["family_id"],))
             # Raising inside the transaction would otherwise roll back the revocation.
             db.commit()
@@ -151,7 +184,10 @@ def refresh(data: Refresh):
             rotated = sessions.rotate(current, data.refresh_token)
         except TokenlyError as exc:
             raise HTTPException(401, "Invalid or expired refresh token") from exc
-        db.execute("UPDATE refresh_sessions SET rotated = 1 WHERE token_hash = ?", (digest,))
+        db.execute(
+            "UPDATE refresh_sessions SET rotated = 1, rotated_at = ? WHERE token_hash = ?",
+            (datetime.now(timezone.utc).timestamp(), digest),
+        )
         return issue_pair(db, rotated)
 
 

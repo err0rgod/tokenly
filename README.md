@@ -333,11 +333,20 @@ Open [Swagger UI](http://127.0.0.1:8000/docs) and use **Try it out**.
 1. Send `{"username": "alice", "password": "SecurePass1!"}` to `POST /signup`, then to `POST /login`.
 2. Paste the access token into **Authorize** and call `GET /me`.
 3. Send `{"refresh_token": "<token from login>"}` to `POST /refresh`. Save the new pair.
-   Reusing an old refresh token returns HTTP 401 and revokes all refresh tokens from that login.
-   Other logins remain valid. Already issued access tokens remain valid until expiry or restart.
+   Reusing an old refresh token within `ROTATION_LEEWAY_SECONDS` (default 10) of its rotation
+   is treated as a benign race: the family stays alive and the response carries a freshly
+   rotated pair. Past the window, reuse returns HTTP 401 and revokes all refresh tokens from
+   that login. Other logins remain valid. Already issued access tokens remain valid until
+   expiry or restart.
 
 This local demo creates `db.sqlite3` in the working directory. Users and refresh sessions
 persist across restarts. The signing key changes on restart, so existing access tokens stop working.
+
+The leeway window exists so a client that accidentally double-submits a refresh (network
+retry, double-tap, racing tabs) does not get its whole session revoked. Tune it via
+`ROTATION_LEEWAY_SECONDS` at the top of the example; setting it to 0 restores strict
+revoke-on-every-replay. The trade-off: a stolen old token also works inside the window,
+so keep it short.
 
 The demo keeps rotated hashes to detect replay. For long-running apps, periodically delete
 whole families once their latest refresh token expires. Deleting individual old hashes
