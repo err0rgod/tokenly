@@ -6,11 +6,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-21
+
 ### Added
+- Typed exception hierarchy rooted at `TokenlyError` (inherits `ValueError`, so existing
+  `except ValueError` handlers keep working): `InvalidTokenError`, `ExpiredTokenError`,
+  `RevokedTokenError`, `RateLimitExceeded` (carries `retry_after`), `InvalidCredentialsError`,
+  `AccountLockedError`, `RefreshTokenReuseError`, `ExpiredOtpError`, and
+  `InsufficientScopeError` (carries `required` / `missing` sets) (#3).
+- JWT claims support: `create_jwt` accepts `issuer`, `audience`, `not_before`, `scopes`,
+  `roles`, and `extra_claims` (with a reserved-claim collision guard); `verify_jwt` enforces
+  `audience` / `issuer` natively via PyJWT plus `required_scopes`, `required_roles`, and an
+  `is_revoked(payload)` callback that raises `RevokedTokenError` (#4).
+- Refresh-token rotation: `RefreshSession` value object, `RefreshManager.new_session()`, and
+  `RefreshManager.rotate()` with constant-time comparison, `family_id` preservation, expiry
+  rejection, and theft detection via `RefreshTokenReuseError` (#5).
+- `RateLimitResult` frozen dataclass (`allowed`, `limit`, `used`, `remaining`, `reset_after`,
+  `key`) with a `headers()` helper rendering `X-RateLimit-*` and `Retry-After`, returned by the
+  new non-raising `RateLimiter.check()` (#6).
+- PEP 544 storage protocols `RateLimitStore` (`incr`, `expire`, optional `ttl`) and
+  `RevocationStore` (`is_revoked`), plus `InMemoryRateLimitStore`, a reference in-memory store
+  for tests and demos (not for production) (#12).
+- `PasswordPolicy` / `UsernamePolicy` dataclasses with secure defaults and
+  `validate_password` / `validate_username`, which evaluate every rule and raise one typed
+  error listing all violations (#11).
+- `extract_bearer_token(header)`: framework-neutral `Authorization: Bearer` parsing with typed
+  errors (#13).
+- OTP layer: `generate_otp`, `hash_otp` (returns `OtpRecord`), and constant-time `verify_otp`
+  with distinct expired-vs-wrong errors; delivery and persistence stay with the caller (#14).
 - `needs_password_rehash(stored_hash)` and `verify_and_rehash(password, stored_hash)` in
   `tokenly_auth/crypto/passwords.py`: hash-upgrade detection backed by
-  `argon2.PasswordHasher.check_needs_rehash`.  Both are exposed via the `Security` dict
-  (`Security["needs_rehash"]` / `Security["verify_and_rehash"]`) and added to `__all__`.
+  `argon2.PasswordHasher.check_needs_rehash`. Both are exposed via the `Security` dict
+  (`Security["needs_rehash"]` / `Security["verify_and_rehash"]`).
+- `tests/test_deprecations.py`: pins every deprecated name to emit exactly one
+  `DeprecationWarning` per call with the warning attributed to caller code (#8).
 - `tests/test_rehash.py`: pytest suite covering current/weak/malformed hashes,
   verify-and-rehash paths, and `Security` alias wiring.
 - Wheel smoke test in CI (installs the built wheel into a clean venv and imports it).
@@ -20,14 +49,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, issue forms, and a PR template.
 
 ### Changed
+- Public API renamed to PEP 8 canonical names: `verify_password`, `reset_password`,
+  `JWTHandler` with `create_jwt` / `verify_jwt`, `require_auth(..., is_revoked=...)`, and the
+  `RateLimiter.max_requests` attribute are now the documented API (#8).
+- `Security` dict gains `hash_password` / `verify_password` / `reset_password` keys (#8).
+- `RateLimiter` is typed against the `RateLimitStore` protocol; any duck-typed store with
+  `incr` / `expire` keeps working (#12).
+- `TokenHandler` is now an alias of `JWTHandler` and `SessionManager` of `RefreshManager`;
+  both remain warning-free (#8).
 - CI matrix now covers Python 3.9–3.13 on Linux plus 3.12 on macOS, with pip caching, ruff, and coverage.
 - Publishing moved to PyPI **Trusted Publishing** (OIDC) with a build/`twine check` stage and an
   artifact hand-off, replacing the token-based single-job upload. Releases now trigger on
   `published` rather than `created`, so drafts no longer publish early.
-- README rewritten: honest positioning ("toolkit, not framework"), a comparison table, a
-  security-model section, and a roadmap.
+- README rewritten for the 2.0 API: canonical names, runnable snippets for every feature, and
+  a deprecation-policy section replacing the old roadmap.
 - `requires-python` raised to `>=3.9` (3.8 is end-of-life and was untested).
 - Package metadata: more classifiers, keywords, and project URLs (docs, changelog, source).
+
+### Deprecated
+- `verifyPassword` and `resetPassword`; use `verify_password` / `reset_password` (#8).
+- `jwtHandler` and its `createJwt` / `verifyJwt` methods; use `JWTHandler` with
+  `create_jwt` / `verify_jwt` (#8).
+- `require_auth(isBlacklisted=...)`; use the `is_revoked` callback (#8).
+- `RateLimiter.maxRequests`; use `max_requests` (#8).
+- `Security["verify"]` and `Security["reset"]`; use `Security["verify_password"]` /
+  `Security["reset_password"]` (#8).
+- All deprecated names keep working and emit exactly one `DeprecationWarning` per call.
+  Removal is planned for a future major release.
+
+### Removed
+- `revlimiter` dependency: it was declared in an earlier release but never imported
+  anywhere (#12).
 
 ### Fixed
 - Tracked build artifacts (`dist/`, `tokenly_auth.egg-info/`) removed from the repository;

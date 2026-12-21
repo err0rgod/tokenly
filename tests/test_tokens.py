@@ -7,14 +7,14 @@ def test_jwt_creation_and_verification():
     handler = TokenHandler(SECRET_KEY="test_secret")
     sub = "user_123"
 
-    tokens = handler.createJwt(sub=sub)
+    tokens = handler.create_jwt(sub=sub)
 
     assert "access_token" in tokens
     assert "refresh_token" in tokens
     assert "refresh_days" in tokens
 
     # Verify the access token
-    payload = handler.verifyJwt(tokens["access_token"])
+    payload = handler.verify_jwt(tokens["access_token"])
     assert payload["sub"] == sub
     assert "jti" in payload
 
@@ -24,7 +24,7 @@ def test_jwt_verification_failure():
     handler = TokenHandler(SECRET_KEY="test_secret")
 
     with pytest.raises(ValueError, match="Invalid Token"):
-        handler.verifyJwt("invalid.token.string")
+        handler.verify_jwt("invalid.token.string")
 
 
 def test_refresh_token_hashing():

@@ -5,6 +5,7 @@ brute-force attacks or API abuse.
 """
 
 import logging
+import warnings
 from dataclasses import dataclass
 from typing import Dict
 
@@ -66,7 +67,7 @@ class RateLimiter:
 
     Attributes:
         storage (RateLimitStore): The storage backend for rate limit counters.
-        maxRequests (int): Maximum number of allowed requests within the window.
+        max_requests (int): Maximum number of allowed requests within the window.
         window (int): Time window in seconds for the rate limit.
     """
 
@@ -81,8 +82,25 @@ class RateLimiter:
             window (int, optional): Time window in seconds. Defaults to 60.
         """
         self.storage = storage_client
-        self.maxRequests = max_requests
+        self.max_requests = max_requests
         self.window = window
+
+    @property
+    def maxRequests(self) -> int:
+        """
+        Deprecated alias for :attr:`max_requests`.
+
+        .. deprecated:: 2.0.0
+            Use :attr:`max_requests` instead; reading this attribute emits a
+            ``DeprecationWarning`` and it will be removed in a future major
+            release.
+        """
+        warnings.warn(
+            "RateLimiter.maxRequests is deprecated, use max_requests instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.max_requests
 
     def check(self, identifier: str, action: str = "login") -> RateLimitResult:
         """
@@ -113,8 +131,8 @@ class RateLimiter:
         if used == 1:
             self.storage.expire(key, self.window)
 
-        remaining = max(self.maxRequests - used, 0)
-        allowed = used <= self.maxRequests
+        remaining = max(self.max_requests - used, 0)
+        allowed = used <= self.max_requests
 
         reset_after = self.window
         store_ttl = getattr(self.storage, "ttl", None)
@@ -128,7 +146,7 @@ class RateLimiter:
 
         return RateLimitResult(
             allowed=allowed,
-            limit=self.maxRequests,
+            limit=self.max_requests,
             used=used,
             remaining=remaining,
             reset_after=reset_after,

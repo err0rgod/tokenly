@@ -14,7 +14,7 @@ def handler():
 
 @pytest.fixture()
 def token(handler):
-    return handler.createJwt(sub="user-42")["access_token"]
+    return handler.create_jwt(sub="user-42")["access_token"]
 
 
 def test_passes_payload_to_wrapped_function(handler, token):
@@ -55,7 +55,7 @@ def test_rejects_token_signed_with_another_key(token):
 
 
 def test_rejects_revoked_token(handler, token):
-    @require_auth(jwt_handler=handler, isBlacklisted=True)
+    @require_auth(jwt_handler=handler, is_revoked=lambda payload: True)
     def route(payload):  # pragma: no cover - never reached
         return payload
 

@@ -20,9 +20,9 @@ from tokenly_auth import (
     TokenlyError,
     hash_password,
     require_auth,
-    resetPassword,
+    reset_password,
     validate_creds_structure,
-    verifyPassword,
+    verify_password,
 )
 
 SECRET = "unit-test-secret-key-long-enough-for-hs256"
@@ -62,17 +62,17 @@ def test_exceptions_inherit_tokenly_error_and_value_error(exc):
 
 def test_expired_jwt_raises_expired_token_error():
     handler = TokenHandler(SECRET_KEY=SECRET)
-    token = handler.createJwt(sub="user-42", jwt_mins=-1)["access_token"]
+    token = handler.create_jwt(sub="user-42", jwt_mins=-1)["access_token"]
 
     with pytest.raises(ExpiredTokenError, match="Token has Expired"):
-        handler.verifyJwt(token)
+        handler.verify_jwt(token)
 
 
 def test_invalid_jwt_raises_invalid_token_error():
     handler = TokenHandler(SECRET_KEY=SECRET)
 
     with pytest.raises(InvalidTokenError, match="Invalid Token"):
-        handler.verifyJwt("not.a.jwt")
+        handler.verify_jwt("not.a.jwt")
 
 
 def test_require_auth_missing_token_raises_invalid_token_error():
@@ -86,9 +86,9 @@ def test_require_auth_missing_token_raises_invalid_token_error():
 
 def test_require_auth_revoked_token_raises_revoked_token_error():
     handler = TokenHandler(SECRET_KEY=SECRET)
-    token = handler.createJwt(sub="user-42")["access_token"]
+    token = handler.create_jwt(sub="user-42")["access_token"]
 
-    @require_auth(jwt_handler=handler, isBlacklisted=True)
+    @require_auth(jwt_handler=handler, is_revoked=lambda payload: True)
     def route(payload):  # pragma: no cover - never reached
         return payload
 
@@ -115,14 +115,14 @@ def test_locked_account_raises_account_locked_error():
     locked_until = datetime.now(timezone.utc) + timedelta(minutes=5)
 
     with pytest.raises(AccountLockedError, match="Account Locked Try again Later."):
-        verifyPassword("irrelevant", "irrelevant", locked_until=locked_until)
+        verify_password("irrelevant", "irrelevant", locked_until=locked_until)
 
 
 def test_reset_password_wrong_old_password_raises_invalid_credentials_error():
     old_hash = hash_password("OldPass1!")
 
     with pytest.raises(InvalidCredentialsError, match="Invalid Password"):
-        resetPassword(old_hash, "WrongPass1!", "NewPass1!")
+        reset_password(old_hash, "WrongPass1!", "NewPass1!")
 
 
 @pytest.mark.parametrize(

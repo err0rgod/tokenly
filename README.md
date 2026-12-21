@@ -1,6 +1,6 @@
 # Tokenly Auth
 
-**Database-agnostic authentication primitives for Python — Argon2id hashing, JWTs, refresh-token rotation, and rate limiting, with zero ORM opinions.**
+**Database-agnostic authentication primitives for Python: Argon2id hashing, JWTs, refresh-token rotation, and rate limiting, with zero ORM opinions.**
 
 [![Tests](https://github.com/err0rgod/tokenly/actions/workflows/tests.yml/badge.svg)](https://github.com/err0rgod/tokenly/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/tokenly-auth.svg)](https://pypi.org/project/tokenly-auth/)
@@ -13,8 +13,8 @@
 ## Why another auth library?
 
 Most Python auth libraries want to own your database. They ship an ORM model, a migration, a
-`User` table, and an opinion about your schema. If your users already live somewhere else — a
-legacy Postgres, MongoDB, Redis, a multi-tenant setup, or an internal service — you end up
+`User` table, and an opinion about your schema. If your users already live somewhere else (a
+legacy Postgres, MongoDB, Redis, a multi-tenant setup, or an internal service) you end up
 fighting the library instead of using it.
 
 Tokenly takes the opposite approach: **it does the cryptography and gives you the result.** You
@@ -22,7 +22,7 @@ own the schema. You own the query. You decide where the hash is stored.
 
 | | Tokenly Auth | Framework-coupled solutions |
 |---|---|---|
-| Database / ORM | **none — you choose** | SQLAlchemy, SQLModel, Django ORM |
+| Database / ORM | **none, you choose** | SQLAlchemy, SQLModel, Django ORM |
 | Framework | any (FastAPI, Flask, Django, Starlette, Litestar, bare WSGI) | usually one |
 | What you get | hashing, JWTs, refresh rotation, rate limiting, validation | the above **plus** models and endpoints |
 | Upgrade path | adopt it one primitive at a time | all-or-nothing |
@@ -39,7 +39,7 @@ and need the security primitives to be correct, this is for you.
 pip install tokenly-auth
 ```
 
-Requires Python 3.9+. Dependencies: `pyjwt`, `argon2-cffi`, `revlimiter`.
+Requires Python 3.9+. Dependencies: `pyjwt` and `argon2-cffi`. Nothing else.
 
 ---
 
@@ -48,83 +48,227 @@ Requires Python 3.9+. Dependencies: `pyjwt`, `argon2-cffi`, `revlimiter`.
 ### 1. Password hashing (Argon2id)
 
 ```python
-from tokenly_auth import Security
+from tokenly_auth import hash_password, reset_password, verify_password
 
-hashed = Security["hash"]("my_secure_password")
-is_valid = Security["verify"]("my_secure_password", hashed)  # True
-is_valid = Security["verify"]("wrong_password", hashed)  # False
+hashed = hash_password("my_secure_password")
+is_valid = verify_password("my_secure_password", hashed)  # True
+is_valid = verify_password("wrong_password", hashed)  # False
 
 # Change password: verify the old one, hash the new one
-new_hash = Security["reset"](hashed, "my_secure_password", "a_better_password")
+new_hash = reset_password(hashed, "my_secure_password", "a_better_password")
 ```
 
 Hashes are Argon2id (`$argon2id$...`) with library-default parameters. Store the returned string
-in whatever column you like — it is self-describing, so future parameter upgrades never
-invalidate existing hashes.
+in whatever column you like; it is self-describing, so future parameter upgrades never
+invalidate existing hashes. `needs_password_rehash` and `verify_and_rehash` detect and upgrade
+older hashes on login. A `Security` dict with the same functions (`Security["hash_password"]`,
+`Security["verify_password"]`, `Security["reset_password"]`, ...) remains for the 1.x calling
+style.
 
-### 2. Access + refresh tokens
+### 2. Access tokens with claims and revocation
 
 ```python
-from tokenly_auth import TokenHandler, SessionManager
+from tokenly_auth import JWTHandler
 
-handler = TokenHandler(SECRET_KEY="a-long-random-secret-at-least-32-bytes")
+handler = JWTHandler(SECRET_KEY="a-long-random-secret-at-least-32-bytes")
 
-tokens = handler.createJwt(sub="user_id_123")
+tokens = handler.create_jwt(
+    sub="user_id_123",
+    issuer="https://auth.example.com",
+    audience="api://payments",
+    scopes=["read:payments"],
+)
 # {
 #   "access_token":  "<signed JWT>",
 #   "refresh_token": "<raw, high-entropy token>",
 #   "refresh_days":  7,
 # }
 
-payload = handler.verifyJwt(tokens["access_token"])
+payload = handler.verify_jwt(
+    tokens["access_token"],
+    audience="api://payments",
+    issuer="https://auth.example.com",
+    required_scopes=["read:payments"],
+)
 payload["sub"]  # "user_id_123"
-payload["jti"]  # unique token id — store this if you need revocation
+payload["jti"]  # unique token id, store this if you need revocation
+```
+
+`create_jwt` also accepts `not_before`, `roles`, and `extra_claims` (custom claims, guarded so
+they can never overwrite reserved claims). `iss` / `aud` / `nbf` are enforced natively by
+PyJWT; missing scopes or roles raise `InsufficientScopeError`, a distinct error you can tell
+apart from authentication failures.
+
+Revocation is a callback over your own store, so it stays database-agnostic:
+
+```python
+from tokenly_auth import RevokedTokenError
+
+revoked_jtis = {payload["jti"]}  # your Redis set, SQL table, ...
+
+try:
+    handler.verify_jwt(
+        tokens["access_token"],
+        audience="api://payments",
+        is_revoked=lambda p: p["jti"] in revoked_jtis,
+    )
+except RevokedTokenError:
+    ...  # 401: token was revoked
 ```
 
 The refresh token comes back **raw** and must be hashed before storage:
 
 ```python
-session = SessionManager()
-stored = session.hash_refresh_token(tokens["refresh_token"])  # sha256 hex, safe to persist
+from tokenly_auth import RefreshManager
+
+manager = RefreshManager()
+stored = manager.hash_refresh_token(tokens["refresh_token"])  # sha256 hex, safe to persist
 ```
 
-> Rotate on every use: verify the submitted raw token against the stored hash, then issue a new
-> pair and overwrite the stored hash. Never store the raw refresh token.
+### 3. Typed exceptions
 
-### 3. Rate limiting (bring your own store)
+Everything the library raises inherits from `TokenlyError`, which itself inherits
+`ValueError`, so existing `except ValueError` handlers keep working while new code can be
+precise:
 
 ```python
-from tokenly_auth import RateLimiter
-
-limiter = RateLimiter(storage_client=redis_client, max_requests=5, window=60)
+from tokenly_auth import ExpiredTokenError, InvalidTokenError
 
 try:
-    limiter.check_limit(identifier=client_ip, action="login")
-except ValueError:
-    ...  # 429 — try again in `window` seconds
+    payload = handler.verify_jwt(token)
+except ExpiredTokenError:
+    ...  # 401: ask the client to refresh
+except InvalidTokenError:
+    ...  # 401: reject the request
 ```
 
-Any object with `incr(key)` and `expire(key, seconds)` works: Redis, Valkey, a DynamoDB wrapper,
-or a dict shim in tests.
+The hierarchy: `InvalidTokenError`, `ExpiredTokenError`, `RevokedTokenError`,
+`RateLimitExceeded` (carries `retry_after`), `InvalidCredentialsError`, `AccountLockedError`,
+`RefreshTokenReuseError`, `ExpiredOtpError`, and `InsufficientScopeError` (carries `required`
+and `missing` sets).
 
-### 4. Protecting a route
+### 4. Refresh-token rotation
+
+`RefreshManager.new_session` / `rotate` implement rotate-on-every-use with reuse detection,
+and do zero I/O: you persist `token_hash` (never `raw_token`), `jti`, `family_id`, and the
+timestamps wherever you like.
 
 ```python
-from tokenly_auth import require_auth, TokenHandler
+from tokenly_auth import RefreshManager, RefreshTokenReuseError
 
-handler = TokenHandler(SECRET_KEY="a-long-random-secret-at-least-32-bytes")
+manager = RefreshManager()
+session = manager.new_session(sub="user_id_123", days=7)
+# Persist session.token_hash with jti + family_id; hand session.raw_token to
+# the client exactly once.
 
+# Every refresh rotates: old raw token in, new session out, same family.
+rotated = manager.rotate(session, session.raw_token)
+rotated.family_id == session.family_id  # True: same family, new token and jti
 
-@require_auth(jwt_handler=handler)
-def protected_route(payload):
-    return f"Hello {payload['sub']}"
+# Presenting a stale token afterwards means theft: revoke the whole family.
+try:
+    manager.rotate(rotated, session.raw_token)  # old token, new stored hash
+except RefreshTokenReuseError:
+    ...  # delete every stored session with this family_id
 ```
 
-`require_auth` is deliberately framework-neutral: it takes the raw bearer token as the first
-argument and hands the decoded payload to your function. Wiring it into FastAPI or Flask is a
-three-line adapter (see the docs).
+`RefreshTokenReuseError` is a direct `TokenlyError` subclass, so a generic
+`except InvalidTokenError` does not swallow theft detection.
 
-### 5. Credential validation
+### 5. Rate limiting with real headers
+
+```python
+from tokenly_auth import InMemoryRateLimitStore, RateLimiter
+
+limiter = RateLimiter(storage_client=InMemoryRateLimitStore(), max_requests=5, window=60)
+
+result = limiter.check(identifier="203.0.113.7", action="login")
+if not result.allowed:
+    headers = result.headers()  # X-RateLimit-Limit / -Remaining / -Reset + Retry-After
+    ...  # return 429 Too Many Requests with those headers
+```
+
+`check()` never raises; it returns a `RateLimitResult` (`allowed`, `limit`, `used`,
+`remaining`, `reset_after`, `key`). If you prefer the raising style, `check_limit()` still
+raises `RateLimitExceeded` carrying `retry_after`:
+
+```python
+from tokenly_auth import RateLimitExceeded
+
+try:
+    limiter.check_limit(identifier="203.0.113.7", action="login")
+except RateLimitExceeded as exc:
+    retry_after = exc.retry_after  # 60
+```
+
+### 6. Bring your own store
+
+`RateLimiter` is typed against two PEP 544 protocols: `RateLimitStore` (`incr`, `expire`,
+optional `ttl`) and `RevocationStore` (`is_revoked`). Implement them over whatever backend you
+already run:
+
+```python
+class MyRateLimitStore:
+    """A RateLimitStore over your backend (Redis, Valkey, SQL, DynamoDB, ...)."""
+
+    def __init__(self):
+        self.counters = {}
+
+    def incr(self, key: str) -> int:
+        self.counters[key] = self.counters.get(key, 0) + 1
+        return self.counters[key]
+
+    def expire(self, key: str, seconds: int) -> None:
+        # Schedule removal in your backend (Redis EXPIRE, a SQL job, ...).
+        ...
+
+    # Optional: ttl(key) -> int | None, used for accurate reset_after values.
+
+
+limiter = RateLimiter(storage_client=MyRateLimitStore(), max_requests=5, window=60)
+```
+
+`InMemoryRateLimitStore` ships as a reference implementation for tests and demos. It is
+**not for production**: counters live in a single process, memory growth is unbounded, and
+state is lost on restart.
+
+### 7. Protecting a route
+
+```python
+from tokenly_auth import extract_bearer_token, require_auth
+
+
+@require_auth(jwt_handler=handler, is_revoked=lambda p: p["jti"] in revoked_jtis)
+def protected_route(payload):
+    return f"Hello {payload['sub']}"
+
+
+# tokenly is framework-neutral; your adapter extracts and passes the raw token:
+token = extract_bearer_token("Bearer eyJhbGciOiJ9...")
+protected_route(token)  # -> "Hello user_id_123"
+```
+
+`require_auth` takes the raw bearer token as the first argument and hands the decoded payload
+to your function. Wiring it into FastAPI or Flask is a three-line adapter (see the docs).
+`extract_bearer_token` matches the `Bearer` scheme case-insensitively, tolerates extra
+whitespace, and raises `InvalidTokenError` on a missing header, wrong scheme, or empty token.
+
+### 8. Credential validation
+
+```python
+from tokenly_auth import PasswordPolicy, UsernamePolicy, validate_password, validate_username
+
+validate_password("Tr0ub4dor&3")  # default policy
+validate_username("nirbhay", UsernamePolicy(allowed_chars="alnum_-"))
+
+relaxed = PasswordPolicy(min_length=12, require_symbol=False)
+validate_password("CorrectHorse1BatteryStaple", relaxed)
+```
+
+Every rule is evaluated and every violation collected into one `InvalidCredentialsError`.
+Default policy: username 3–15 alphanumeric characters; password ≥ 8 chars with upper, lower,
+digit, and symbol. The `validate_creds_structure` decorator keeps enforcing those exact
+defaults for the decorator style:
 
 ```python
 from tokenly_auth import validate_creds_structure
@@ -134,12 +278,35 @@ from tokenly_auth import validate_creds_structure
 def signup(username: str, password: str): ...  # only reached if both pass the policy
 ```
 
-Default policy: username 3–15 alphanumeric characters; password ≥ 8 chars with upper, lower,
-digit, and symbol. Raises `ValueError` with a specific message per violation.
+### 9. One-time passwords
+
+```python
+from tokenly_auth import (
+    ExpiredOtpError,
+    InvalidCredentialsError,
+    generate_otp,
+    hash_otp,
+    verify_otp,
+)
+
+code = generate_otp()  # e.g. "048231": six digits, leading zeros possible
+record = hash_otp(code, ttl_seconds=300, max_attempts=5)
+
+# Deliver `code` through your own email/SMS provider; tokenly never sends
+# anything. Persist record.code_hash (never the raw code), record.expires_at,
+# and record.max_attempts.
+
+try:
+    verify_otp(code, record)  # constant-time comparison
+except ExpiredOtpError:
+    ...  # issue a new code
+except InvalidCredentialsError:
+    ...  # wrong code: count the attempt against record.max_attempts
+```
 
 ---
 
-## Security model — what this library does *not* do
+## Security model: what this library does *not* do
 
 Being explicit is part of being trustworthy:
 
@@ -152,18 +319,26 @@ Every primitive is small and covered by tests. If you find a gap, see [SECURITY.
 
 ---
 
-## Status & roadmap
+## Status & deprecation policy
 
-Actively developed. The current release line is `1.x`; the API below is stable within it.
+`2.0.0` is the current release. It shipped:
 
-Planned for the next minor releases (tracked as issues):
+- a typed exception hierarchy rooted at `TokenlyError`, still `ValueError`-compatible (#3)
+- JWT claims (`iss` / `aud` / `nbf` / `scopes` / `roles` / custom claims) and an `is_revoked` callback (#4)
+- refresh-token rotation with reuse detection (`new_session` / `rotate` / `RefreshSession`) (#5)
+- `RateLimitResult` with `headers()` for `X-RateLimit-*` and `Retry-After` responses (#6)
+- PEP 544 storage protocols (`RateLimitStore`, `RevocationStore`) plus `InMemoryRateLimitStore` (#12)
+- configurable `PasswordPolicy` / `UsernamePolicy` validation (#11)
+- framework-neutral `extract_bearer_token` (#13)
+- an OTP layer (`generate_otp` / `hash_otp` / `verify_otp` / `OtpRecord`) (#14)
+- PEP 8 canonical names across the public API (#8)
 
-- typed exception hierarchy (`InvalidTokenError`, `ExpiredTokenError`, `RateLimitExceeded`) instead of bare `ValueError`
-- JWT claims support (`iss`, `aud`, `nbf`, `scope`, custom claims) and a callback-based revocation hook
-- refresh-token rotation objects carrying `expires_at` / `jti` / `family_id`
-- `RateLimitResult` with `remaining` / `reset_after` for `X-RateLimit-*` headers
-- hash-upgrade detection (`needs_rehash`, `verify_and_rehash`)
-- `Storage` protocols so the rate limiter is typed
+**Deprecation policy.** The pre-2.0 names still work: `verifyPassword`, `resetPassword`,
+`jwtHandler`, `createJwt`, `verifyJwt`, the `isBlacklisted` flag, `RateLimiter.maxRequests`,
+and the `Security["verify"]` / `Security["reset"]` keys each emit exactly one
+`DeprecationWarning` per call and delegate to the canonical equivalent. They will be removed
+in a future major release; migrate at your own pace and pin accordingly. `TokenHandler` and
+`SessionManager` are plain aliases with no warning and stay for good.
 
 ---
 

@@ -16,8 +16,8 @@ def test_password_verification_success():
     plain = "SecurePassword123!"
     hashed = Security["hash"](plain)
 
-    # verifyPassword(password, hash, user_id, locked_until, failed_attempts)
-    assert Security["verify"](plain, hashed) is True
+    # verify_password(password, hash, user_id, locked_until, failed_attempts)
+    assert Security["verify_password"](plain, hashed) is True
 
 
 def test_password_verification_failure():
@@ -25,7 +25,7 @@ def test_password_verification_failure():
     plain = "SecurePassword123!"
     hashed = Security["hash"](plain)
 
-    assert Security["verify"]("WrongPassword", hashed) is False
+    assert Security["verify_password"]("WrongPassword", hashed) is False
 
 
 def test_password_reset():
@@ -34,9 +34,9 @@ def test_password_reset():
     new_plain = "NewPassword123!"
     old_hash = Security["hash"](old_plain)
 
-    # reset(old_hash, old_password_plain, new_password, user_id=None)
-    new_hash = Security["reset"](old_hash, old_plain, new_plain)
+    # reset_password(old_hash, old_password_plain, new_password, user_id=None)
+    new_hash = Security["reset_password"](old_hash, old_plain, new_plain)
 
     assert new_hash != old_hash
-    assert Security["verify"](new_plain, new_hash) is True
-    assert Security["verify"](old_plain, new_hash) is False
+    assert Security["verify_password"](new_plain, new_hash) is True
+    assert Security["verify_password"](old_plain, new_hash) is False
