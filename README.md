@@ -319,6 +319,30 @@ buys no real brute-force resistance, so the mitigations are the short TTL and th
 
 ---
 
+## Runnable examples
+
+Try the [FastAPI app](examples/fastapi_app.py) from the repository root in a virtual environment.
+
+```bash
+python -m pip install -e . "tokenly-auth>=2.0.0" fastapi uvicorn
+python examples/fastapi_app.py
+```
+
+Open [Swagger UI](http://127.0.0.1:8000/docs) and use **Try it out**.
+
+1. Send `{"username": "alice", "password": "SecurePass1!"}` to `POST /signup`, then to `POST /login`.
+2. Paste the access token into **Authorize** and call `GET /me`.
+3. Send `{"refresh_token": "<token from login>"}` to `POST /refresh`. Save the new pair.
+   Reusing an old refresh token returns HTTP 401 and revokes all refresh tokens from that login.
+   Other logins remain valid. Already issued access tokens remain valid until expiry or restart.
+
+This local demo creates `db.sqlite3` in the working directory. Users and refresh sessions
+persist across restarts. The signing key changes on restart, so existing access tokens stop working.
+
+The demo keeps rotated hashes to detect replay. For long-running apps, periodically delete
+whole families once their latest refresh token expires. Deleting individual old hashes
+earlier would prevent replay detection for those tokens.
+
 ## Security model: what this library does *not* do
 
 Being explicit is part of being trustworthy:

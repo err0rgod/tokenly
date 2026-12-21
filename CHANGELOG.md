@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Runnable FastAPI example with SQLite signup, login, refresh token rotation and a protected route.
+
 ## [2.0.0] - 2026-12-21
 
 ### Added
