@@ -6,6 +6,7 @@ Integrates with jwtHandler and handleJwtBlacklist to verify access tokens.
 from functools import wraps
 from typing import Optional
 from tokenly_auth.tokens.jwt import jwtHandler
+from tokenly_auth.exceptions import InvalidTokenError, RevokedTokenError
 import logging
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,8 @@ def require_auth(jwt_handler: jwtHandler, isBlacklisted: Optional[bool] = False)
         Callable: The decorated function that requires authentication.
 
     Raises:
-        ValueError: If the authentication token is missing or revoked.
+        InvalidTokenError: If the authentication token is missing.
+        RevokedTokenError: If the token has been revoked.
     """
 
     def decorator(func):
@@ -46,7 +48,7 @@ def require_auth(jwt_handler: jwtHandler, isBlacklisted: Optional[bool] = False)
             logger.info("Initiated authentication check")
             if not token:
                 logger.warning("Authentication token missing")
-                raise ValueError("Authentication token is missing")
+                raise InvalidTokenError("Authentication token is missing")
 
             # Verify and decode JWT
             payload = jwt_handler.verifyJwt(token)
@@ -54,7 +56,7 @@ def require_auth(jwt_handler: jwtHandler, isBlacklisted: Optional[bool] = False)
             # Check database for blacklisted JTI
             if isBlacklisted:
                 logger.warning("Token was revoked.")
-                raise ValueError("Token has been revoked")
+                raise RevokedTokenError("Token has been revoked")
 
             # Pass the decoded payload to the original function
             return func(payload, *args, **kwargs)

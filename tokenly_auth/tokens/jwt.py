@@ -10,6 +10,8 @@ import uuid
 import logging
 import secrets
 
+from tokenly_auth.exceptions import ExpiredTokenError, InvalidTokenError
+
 logger = logging.getLogger(__name__)
 
 
@@ -88,14 +90,15 @@ class jwtHandler:
             dict: The decoded token payload.
 
         Raises:
-            ValueError: If the token has expired or is invalid.
+            ExpiredTokenError: If the token has expired.
+            InvalidTokenError: If the token is invalid.
         """
         try:
             decoded = jwt.decode(token, self.SECRET_KEY, algorithms=[self.algorithm])
             return decoded
         except jwt.ExpiredSignatureError:
             logger.warning("Token has expired")
-            raise ValueError("Token has Expired")
+            raise ExpiredTokenError("Token has Expired")
         except jwt.InvalidTokenError:
             logger.warning("Invalid Token")
-            raise ValueError("Invalid Token")
+            raise InvalidTokenError("Invalid Token")

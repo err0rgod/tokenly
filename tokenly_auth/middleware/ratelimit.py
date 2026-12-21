@@ -6,6 +6,8 @@ brute-force attacks or API abuse.
 
 import logging
 
+from tokenly_auth.exceptions import RateLimitExceeded
+
 logger = logging.getLogger(__name__)
 
 
@@ -44,7 +46,8 @@ class RateLimiter:
             int: The current request count for the identifier.
 
         Raises:
-            ValueError: If the rate limit has been exceeded.
+            RateLimitExceeded: If the rate limit has been exceeded. The error's
+                ``retry_after`` attribute carries the limiter's window in seconds.
         """
         key = f"ratelimit:{action}:{identifier}"
 
@@ -57,6 +60,9 @@ class RateLimiter:
 
         if count > self.maxRequests:
             logger.warning(f"Rate Limit exceeded by {identifier}.")
-            raise ValueError(f"Rate limit exceeded. Try again in {self.window} seconds")
+            raise RateLimitExceeded(
+                f"Rate limit exceeded. Try again in {self.window} seconds",
+                retry_after=self.window,
+            )
 
         return count

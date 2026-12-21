@@ -1,3 +1,15 @@
+from tokenly_auth.exceptions import (
+    TokenlyError,
+    InvalidTokenError,
+    ExpiredTokenError,
+    RevokedTokenError,
+    RateLimitExceeded,
+    InvalidCredentialsError,
+    AccountLockedError,
+    RefreshTokenReuseError,
+    ExpiredOtpError,
+    InsufficientScopeError,
+)
 from tokenly_auth.crypto.passwords import (
     hash_password,
     verifyPassword,
@@ -26,6 +38,16 @@ SessionManager = RefreshManager
 
 __version__ = "1.1.4"
 __all__ = [
+    "TokenlyError",
+    "InvalidTokenError",
+    "ExpiredTokenError",
+    "RevokedTokenError",
+    "RateLimitExceeded",
+    "InvalidCredentialsError",
+    "AccountLockedError",
+    "RefreshTokenReuseError",
+    "ExpiredOtpError",
+    "InsufficientScopeError",
     "hash_password",
     "verifyPassword",
     "resetPassword",

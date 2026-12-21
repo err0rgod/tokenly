@@ -10,6 +10,8 @@ import argon2.exceptions
 from datetime import datetime, timezone
 import logging
 
+from tokenly_auth.exceptions import AccountLockedError, InvalidCredentialsError
+
 # Initializing the password hashing and logging objects
 ph = PasswordHasher()
 logger = logging.getLogger(__name__)
@@ -52,12 +54,12 @@ def verifyPassword(
         bool: True if verification succeeds, False otherwise.
 
     Raises:
-        ValueError: If the account is currently locked.
+        AccountLockedError: If the account is currently locked.
     """
     now = datetime.now(timezone.utc)
     if locked_until and now < locked_until:
         logger.warning(f"account locked of user {user_id}")
-        raise ValueError("Account Locked Try again Later.")
+        raise AccountLockedError("Account Locked Try again Later.")
 
     try:
         # Argon2 verify expects (hash, password)
@@ -81,10 +83,13 @@ def resetPassword(
 
     Returns:
         str: New password hash.
+
+    Raises:
+        InvalidCredentialsError: If the old password does not match the stored hash.
     """
     is_valid = verifyPassword(old_password_plain, old_hash, user_id=user_id)
     if not is_valid:
-        raise ValueError("Invalid Password")
+        raise InvalidCredentialsError("Invalid Password")
 
     return hash_password(new_password, user_id=user_id)
 
@@ -133,8 +138,8 @@ def verify_and_rehash(
             - ``(True, new_hash)`` — password is valid and the hash was upgraded.
             - ``(True, None)``     — password is valid and the hash is already current.
             - ``(False, None)``    — password does not match (or the account is locked,
-              in which case :func:`verifyPassword` raises :class:`ValueError` before this
-              function returns).
+              in which case :func:`verifyPassword` raises :class:`AccountLockedError`
+              before this function returns).
     """
     is_valid = verifyPassword(password, stored_hash, user_id=user_id)
     if not is_valid:
