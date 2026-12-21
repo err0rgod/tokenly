@@ -154,6 +154,16 @@ def test_maxRequests_property_warns_once():
     _assert_single_warning_pointing_here(caught, "max_requests")
 
 
+def test_maxRequests_setter_warns_once_and_delegates():
+    """The 1.x attribute was writable; assignment warns and updates max_requests."""
+    limiter = RateLimiter(FakeStore(), max_requests=3)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        limiter.maxRequests = 5
+    _assert_single_warning_pointing_here(caught, "max_requests")
+    assert limiter.max_requests == 5
+
+
 # ---------------------------------------------------------------------------
 # Security dict legacy keys
 # ---------------------------------------------------------------------------

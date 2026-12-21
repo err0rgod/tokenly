@@ -23,7 +23,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rejection, and theft detection via `RefreshTokenReuseError` (#5).
 - `RateLimitResult` frozen dataclass (`allowed`, `limit`, `used`, `remaining`, `reset_after`,
   `key`) with a `headers()` helper rendering `X-RateLimit-*` and `Retry-After`, returned by the
-  new non-raising `RateLimiter.check()` (#6).
+  new non-raising `RateLimiter.check()` (#6). Note: `X-RateLimit-Reset` is emitted as
+  seconds-until-reset (delta-seconds, matching `Retry-After`) as mandated by the issue spec,
+  not the epoch timestamp the IETF rate-limit header draft uses; this is a deliberate
+  spec-level decision.
 - PEP 544 storage protocols `RateLimitStore` (`incr`, `expire`, optional `ttl`) and
   `RevocationStore` (`is_revoked`), plus `InMemoryRateLimitStore`, a reference in-memory store
   for tests and demos (not for production) (#12).
@@ -57,6 +60,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `incr` / `expire` keeps working (#12).
 - `TokenHandler` is now an alias of `JWTHandler` and `SessionManager` of `RefreshManager`;
   both remain warning-free (#8).
+- `verify_otp` now enforces the attempt budget: `OtpRecord` gained an `attempts` field
+  (default 0) that the caller increments and persists on each failed verification, and a
+  record whose `attempts` has reached `max_attempts` raises `AccountLockedError` even for the
+  correct code. The stored hash stays unsalted SHA-256 over the 10^6 code space by design;
+  at six digits salting adds no real brute-force resistance, so the short TTL and the lockout
+  are the mitigations (#14).
 - CI matrix now covers Python 3.9–3.13 on Linux plus 3.12 on macOS, with pip caching, ruff, and coverage.
 - Publishing moved to PyPI **Trusted Publishing** (OIDC) with a build/`twine check` stage and an
   artifact hand-off, replacing the token-based single-job upload. Releases now trigger on
@@ -82,6 +91,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   anywhere (#12).
 
 ### Fixed
+- `RefreshSession.raw_token` is excluded from the dataclass `repr`, so incidental logging of a
+  session object can no longer write the live refresh token to logs (#5).
+- `require_auth(handler, True)` (the 1.x positional style) now routes the flag into the
+  legacy `isBlacklisted` path with a `DeprecationWarning` instead of binding it to
+  `is_revoked` and failing with a `TypeError` at request time; positional `False` behaves
+  like the legacy default (#8).
+- `RateLimiter.maxRequests` is writable again: assignment emits a `DeprecationWarning` and
+  updates `max_requests` instead of raising `AttributeError` (#8).
 - Tracked build artifacts (`dist/`, `tokenly_auth.egg-info/`) removed from the repository;
   `.gitignore` already covered them.
 - Unused imports flagged by ruff in `crypto/passwords.py`, `tokens/refresh.py`, and `tests/test_security.py`.

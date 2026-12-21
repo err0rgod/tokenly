@@ -93,6 +93,28 @@ def test_inmemory_keys_expire_after_the_window(monkeypatch):
     assert store.incr("k") == 1  # expired window restarted the counter
 
 
+def test_inmemory_expire_on_already_expiring_key_resets_the_window(monkeypatch):
+    """Re-expiring a live key extends its window from now; the counter survives."""
+    store = InMemoryRateLimitStore()
+    store.incr("k")
+    store.incr("k")
+    store.expire("k", 30)
+
+    real_monotonic = time.monotonic
+    offset = [0]
+    monkeypatch.setattr(time, "monotonic", lambda: real_monotonic() + offset[0])
+
+    offset[0] = 20
+    store.expire("k", 30)  # window now ends 50s after the first incr
+
+    # 45s in: the original window would have lapsed, the extended one has not.
+    offset[0] = 45
+    ttl = store.ttl("k")
+    assert ttl is not None
+    assert 0 < ttl <= 5
+    assert store.incr("k") == 3  # counter was not reset
+
+
 def test_inmemory_store_marked_not_for_production():
     doc = InMemoryRateLimitStore.__doc__ or ""
     assert "not-for-production" in doc or "NOT for production" in doc

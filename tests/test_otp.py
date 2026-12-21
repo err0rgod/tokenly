@@ -2,11 +2,13 @@
 
 import hashlib
 import hmac
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from tokenly_auth import (
+    AccountLockedError,
     ExpiredOtpError,
     InvalidCredentialsError,
     OtpRecord,
@@ -99,10 +101,42 @@ def test_expired_record_rejects_even_the_correct_code_before_comparing():
         verify_otp("000000", record)
 
 
-def test_otp_record_max_attempts_is_metadata_only():
+def test_otp_record_attempt_budget_fields():
     assert hash_otp("123456").max_attempts is None
+    assert hash_otp("123456").attempts == 0
     record = hash_otp("123456", max_attempts=3)
     assert record.max_attempts == 3
+    assert record.attempts == 0
+
+
+def test_verify_otp_raises_account_locked_once_attempts_exhausted():
+    """A record at its max_attempts limit rejects even the correct code."""
+    record = replace(hash_otp("123456", max_attempts=3), attempts=3)
+
+    with pytest.raises(AccountLockedError, match="Maximum OTP attempts exceeded"):
+        verify_otp("123456", record)
+
+
+def test_verify_otp_below_attempt_limit_still_verifies():
+    record = replace(hash_otp("123456", max_attempts=3), attempts=2)
+    assert verify_otp("123456", record) is True
+
+
+def test_verify_otp_without_max_attempts_never_locks():
+    record = replace(hash_otp("123456"), attempts=99)
+    assert verify_otp("123456", record) is True
+
+
+def test_lockout_is_checked_before_expiry_and_digest():
+    """Fail-closed order: lockout wins over both expiry and a correct code."""
+    record = OtpRecord(
+        code_hash=hashlib.sha256(b"123456").hexdigest(),
+        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        max_attempts=1,
+        attempts=1,
+    )
+    with pytest.raises(AccountLockedError):
+        verify_otp("123456", record)
 
 
 def test_verify_otp_uses_constant_time_compare(monkeypatch):

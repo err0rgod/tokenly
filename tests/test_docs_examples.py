@@ -4,11 +4,13 @@ If a documented example ever stops working, this file fails. Keep it in sync wit
 README.md — it is the contract that the docs cannot silently lie.
 """
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from tokenly_auth import (
+    AccountLockedError,
     ExpiredOtpError,
     ExpiredTokenError,
     InMemoryRateLimitStore,
@@ -193,6 +195,7 @@ def test_readme_otp_flow():
 
     record = hash_otp(code, ttl_seconds=300, max_attempts=5)
     assert record.max_attempts == 5
+    assert record.attempts == 0
 
     assert verify_otp(code, record) is True
 
@@ -200,6 +203,14 @@ def test_readme_otp_flow():
     wrong_code = "000000" if code != "000000" else "111111"
     with pytest.raises(InvalidCredentialsError):
         verify_otp(wrong_code, record)
+    # The caller counts the failed attempt so verify_otp can enforce the lockout.
+    record = replace(record, attempts=record.attempts + 1)
+    assert record.attempts == 1
+
+    # Once attempts reach max_attempts, even the correct code is rejected.
+    locked = replace(record, attempts=record.max_attempts)
+    with pytest.raises(AccountLockedError):
+        verify_otp(code, locked)
 
     # An expired record raises ExpiredOtpError before the digest is checked.
     stale = OtpRecord(

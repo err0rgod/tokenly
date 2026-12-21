@@ -281,7 +281,10 @@ def signup(username: str, password: str): ...  # only reached if both pass the p
 ### 9. One-time passwords
 
 ```python
+from dataclasses import replace
+
 from tokenly_auth import (
+    AccountLockedError,
     ExpiredOtpError,
     InvalidCredentialsError,
     generate_otp,
@@ -294,15 +297,23 @@ record = hash_otp(code, ttl_seconds=300, max_attempts=5)
 
 # Deliver `code` through your own email/SMS provider; tokenly never sends
 # anything. Persist record.code_hash (never the raw code), record.expires_at,
-# and record.max_attempts.
+# record.max_attempts, and record.attempts.
 
 try:
     verify_otp(code, record)  # constant-time comparison
+except AccountLockedError:
+    # attempts reached max_attempts; even the correct code is now rejected.
+    ...
 except ExpiredOtpError:
     ...  # issue a new code
 except InvalidCredentialsError:
-    ...  # wrong code: count the attempt against record.max_attempts
+    # Wrong code: count the attempt so verify_otp can enforce the lockout.
+    record = replace(record, attempts=record.attempts + 1)  # persist this
 ```
+
+The stored hash is unsalted SHA-256 over a 10^6 code space by design: at six digits salting
+buys no real brute-force resistance, so the mitigations are the short TTL and the
+`max_attempts` lockout, both enforced by `verify_otp` as long as you persist `attempts`.
 
 ---
 

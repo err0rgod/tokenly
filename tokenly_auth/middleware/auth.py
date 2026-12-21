@@ -1,6 +1,6 @@
 """
 Middleware module providing authentication decorators for protecting API endpoints.
-Integrates with JWTHandler and handleJwtBlacklist to verify access tokens.
+Integrates with JWTHandler and an optional revocation callback to verify access tokens.
 """
 
 from functools import wraps
@@ -46,7 +46,19 @@ def require_auth(
     Raises:
         InvalidTokenError: If the authentication token is missing.
         RevokedTokenError: If the token has been revoked.
+
+    Note:
+        1.x passed the legacy flag positionally (``require_auth(handler, True)``).
+        A non-callable value in the ``is_revoked`` slot is treated as that legacy
+        positional ``isBlacklisted`` flag and follows the deprecation path, so
+        positional callers keep working instead of failing at request time.
     """
+    # 1.x positional compatibility: a non-callable value in the is_revoked slot
+    # is really the legacy isBlacklisted flag passed positionally.
+    if is_revoked is not None and not callable(is_revoked):
+        isBlacklisted = is_revoked
+        is_revoked = None
+
     if isBlacklisted:
         warnings.warn(
             "isBlacklisted is deprecated, use the is_revoked callback instead",

@@ -71,6 +71,25 @@ def test_wrong_issuer_rejected(handler):
     assert payload["iss"] == "https://issuer.example"
 
 
+def test_audience_required_but_token_has_none_maps_to_invalid_token(handler):
+    """Demanding an audience the token does not carry fails closed.
+
+    PyJWT raises MissingRequiredClaimError, which verify_jwt collapses into
+    the generic "Invalid Token" - this pins that mapping.
+    """
+    token = handler.create_jwt(sub="user-1")["access_token"]  # no aud claim
+
+    with pytest.raises(InvalidTokenError, match="Invalid Token"):
+        handler.verify_jwt(token, audience="api://payments")
+
+
+def test_issuer_required_but_token_has_none_maps_to_invalid_token(handler):
+    token = handler.create_jwt(sub="user-1")["access_token"]  # no iss claim
+
+    with pytest.raises(InvalidTokenError, match="Invalid Token"):
+        handler.verify_jwt(token, issuer="https://issuer.example")
+
+
 def test_missing_required_scope_raises_insufficient_scope(handler):
     token = handler.create_jwt(sub="user-1", scopes=["read"])["access_token"]
 

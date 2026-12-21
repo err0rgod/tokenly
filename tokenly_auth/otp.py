@@ -3,10 +3,17 @@ One-time password (OTP) utilities for tokenly-auth.
 
 This module is deliberately persistence- and transport-free: it generates
 numeric codes, hashes them for safe storage, and verifies presented codes in
-constant time. The caller owns delivery (email, SMS, authenticator app),
-persistence of the :class:`OtpRecord` fields, and counting of verification
-attempts. No I/O happens anywhere in this module, and raw codes are never
-stored or logged.
+constant time. The caller owns delivery (email, SMS, authenticator app) and
+persistence of the :class:`OtpRecord` fields - including incrementing
+``attempts`` on each failed verification. When the record carries a
+``max_attempts`` limit, :func:`verify_otp` enforces it and raises
+:class:`AccountLockedError` once the budget is spent. No I/O happens anywhere
+in this module, and raw codes are never stored or logged.
+
+The stored hash is unsalted SHA-256 over a 10^6 code space by design: at six
+digits salting adds no meaningful brute-force resistance, so the real
+mitigations are the short TTL and the ``max_attempts`` lockout. Both are
+enforced here; persisting the record fields stays with the caller.
 """
 
 import hashlib
@@ -16,7 +23,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from tokenly_auth.exceptions import ExpiredOtpError, InvalidCredentialsError
+from tokenly_auth.exceptions import (
+    AccountLockedError,
+    ExpiredOtpError,
+    InvalidCredentialsError,
+)
 
 _DIGITS = "0123456789"
 
@@ -44,16 +55,20 @@ class OtpRecord:
             stored.
         expires_at (datetime): Timezone-aware expiry instant. A code presented
             at or after this moment is rejected with :class:`ExpiredOtpError`.
-        max_attempts (Optional[int]): Attempt-limit METADATA only. This module
-            never counts or persists verification attempts; the caller stores
-            this value alongside the record, increments its own attempt counter
-            on each failed :func:`verify_otp` call, and refuses further
-            verification once the counter reaches ``max_attempts``.
+        max_attempts (Optional[int]): Verification attempt limit enforced by
+            :func:`verify_otp`. ``None`` (the default) disables lockout.
+        attempts (int): Failed verification attempts so far, persisted by the
+            caller. After each :class:`InvalidCredentialsError` the caller
+            stores an updated record (e.g. via ``dataclasses.replace``) with
+            ``attempts`` incremented; once ``attempts`` reaches a configured
+            ``max_attempts``, :func:`verify_otp` raises
+            :class:`AccountLockedError` even for the correct code.
     """
 
     code_hash: str
     expires_at: datetime
     max_attempts: Optional[int] = None
+    attempts: int = 0
 
 
 def hash_otp(code: str, ttl_seconds: int = 300, max_attempts: Optional[int] = None) -> OtpRecord:
@@ -63,8 +78,9 @@ def hash_otp(code: str, ttl_seconds: int = 300, max_attempts: Optional[int] = No
         code (str): The plaintext code, as returned by :func:`generate_otp`. It
             is hashed immediately and never stored.
         ttl_seconds (int): Seconds until the code expires. Defaults to 300.
-        max_attempts (int, optional): Attempt-limit metadata copied verbatim
-            onto the record. See :class:`OtpRecord` for who enforces it.
+        max_attempts (int, optional): Attempt limit copied verbatim onto the
+            record. See :class:`OtpRecord` for how :func:`verify_otp` enforces
+            it against the caller-persisted ``attempts`` counter.
 
     Returns:
         OtpRecord: A record carrying the SHA-256 hex digest of ``code`` and a
@@ -78,22 +94,29 @@ def hash_otp(code: str, ttl_seconds: int = 300, max_attempts: Optional[int] = No
 def verify_otp(code: str, record: OtpRecord) -> bool:
     """Verify a presented OTP against a stored record.
 
-    Expiry is checked before the digest so an expired code can never be
-    confused with a wrong one. Digests are compared with
-    :func:`hmac.compare_digest`, making the comparison constant-time and
-    resistant to timing attacks.
+    Checks run in a fixed fail-closed order: attempt lockout first, then
+    expiry, then the digest. An expired code can therefore never be confused
+    with a wrong one, and a locked-out record rejects even the correct code.
+    Digests are compared with :func:`hmac.compare_digest`, making the
+    comparison constant-time and resistant to timing attacks.
 
     Args:
         code (str): The plaintext code presented by the user.
-        record (OtpRecord): The stored record produced by :func:`hash_otp`.
+        record (OtpRecord): The stored record produced by :func:`hash_otp`,
+            carrying the caller-persisted ``attempts`` counter.
 
     Returns:
         bool: True when the code matches and has not expired.
 
     Raises:
+        AccountLockedError: If ``record.max_attempts`` is set and
+            ``record.attempts`` has already reached it.
         ExpiredOtpError: If the current time is at or past ``record.expires_at``.
         InvalidCredentialsError: If the code does not match the stored digest.
     """
+    if record.max_attempts is not None and record.attempts >= record.max_attempts:
+        raise AccountLockedError("Maximum OTP attempts exceeded")
+
     if datetime.now(timezone.utc) >= record.expires_at:
         raise ExpiredOtpError("OTP has expired")
 

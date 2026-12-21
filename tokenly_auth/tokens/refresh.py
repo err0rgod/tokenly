@@ -13,7 +13,7 @@ import hmac
 import logging
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -32,6 +32,8 @@ class RefreshSession:
 
     Attributes:
         raw_token (str): The plain-text token handed to the client exactly once.
+            Excluded from ``repr(session)`` so incidental logging of a session
+            can never write the live refresh token to logs.
         token_hash (str): SHA256 hex digest of ``raw_token``; safe to persist.
         jti (str): Unique identifier of this specific token generation.
         family_id (str): Identifier shared by every rotation of the same session.
@@ -40,7 +42,8 @@ class RefreshSession:
         sub (str, optional): Subject (user identifier) the session belongs to.
     """
 
-    raw_token: str
+    # repr=False: a secret must never appear in logs via repr/session objects.
+    raw_token: str = field(repr=False)
     token_hash: str
     jti: str
     family_id: str

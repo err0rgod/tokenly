@@ -41,6 +41,13 @@ class RateLimitResult:
         """
         Renders the result as HTTP rate limit headers.
 
+        ``X-RateLimit-Reset`` is deliberately rendered as seconds-until-reset
+        (delta-seconds, duplicating ``Retry-After``), matching the shape
+        mandated by the issue specification - not the epoch timestamp the
+        IETF rate-limit header draft uses. Callers serving generic clients
+        that parse ``Reset`` as an epoch should render their own header from
+        ``reset_after``.
+
         Returns:
             Dict[str, str]: ``{"X-RateLimit-Limit": ..., "X-RateLimit-Remaining": ...,
                 "X-RateLimit-Reset": ...}`` with string values, plus
@@ -91,9 +98,9 @@ class RateLimiter:
         Deprecated alias for :attr:`max_requests`.
 
         .. deprecated:: 2.0.0
-            Use :attr:`max_requests` instead; reading this attribute emits a
-            ``DeprecationWarning`` and it will be removed in a future major
-            release.
+            Use :attr:`max_requests` instead; reading or writing this attribute
+            emits a ``DeprecationWarning`` and it will be removed in a future
+            major release.
         """
         warnings.warn(
             "RateLimiter.maxRequests is deprecated, use max_requests instead",
@@ -101,6 +108,24 @@ class RateLimiter:
             stacklevel=2,
         )
         return self.max_requests
+
+    @maxRequests.setter
+    def maxRequests(self, value: int) -> None:
+        """
+        Deprecated writable alias for :attr:`max_requests`.
+
+        The 1.x attribute was assignable, so assignment keeps working through
+        the deprecation cycle: it warns once and updates ``max_requests``.
+
+        .. deprecated:: 2.0.0
+            Assign to :attr:`max_requests` instead.
+        """
+        warnings.warn(
+            "RateLimiter.maxRequests is deprecated, use max_requests instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        self.max_requests = value
 
     def check(self, identifier: str, action: str = "login") -> RateLimitResult:
         """

@@ -40,6 +40,18 @@ def test_new_session_sub_defaults_to_none(manager):
     assert manager.new_session().sub is None
 
 
+def test_session_repr_excludes_raw_token(manager):
+    """A live refresh token must never reach logs via repr(session)."""
+    session = manager.new_session()
+
+    rendered = repr(session)
+    assert session.raw_token not in rendered
+    assert "raw_token" not in rendered
+    # Non-secret fields stay visible for debuggability.
+    assert session.token_hash in rendered
+    assert session.family_id in rendered
+
+
 def test_rotate_returns_new_object(manager):
     session = manager.new_session()
     rotated = manager.rotate(session, session.raw_token)
@@ -92,6 +104,27 @@ def test_rotate_expired_session_raises_expired_error(manager):
 
     with pytest.raises(ExpiredTokenError):
         manager.rotate(expired, "raw")
+
+
+def test_reuse_is_checked_before_expiry(manager):
+    """A wrong token against an expired session reports theft, not expiry.
+
+    The ordering is deliberate: a stale token replayed against an
+    already-expired session still means someone held an old token, so the
+    family-revocation signal (RefreshTokenReuseError) takes precedence.
+    """
+    now = datetime.now(timezone.utc)
+    expired = RefreshSession(
+        raw_token="raw",
+        token_hash=manager.hash_refresh_token("raw"),
+        jti="jti-1",
+        family_id="family-1",
+        issued_at=now - timedelta(days=14),
+        expires_at=now - timedelta(days=7),
+    )
+
+    with pytest.raises(RefreshTokenReuseError):
+        manager.rotate(expired, "definitely-not-the-token")
 
 
 def test_rotate_uses_constant_time_compare(manager, monkeypatch):
