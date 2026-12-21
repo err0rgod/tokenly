@@ -1,0 +1,120 @@
+"""Tests for the OTP utility layer (generate/hash/verify)."""
+
+import hashlib
+import hmac
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from tokenly_auth import (
+    ExpiredOtpError,
+    InvalidCredentialsError,
+    OtpRecord,
+    generate_otp,
+    hash_otp,
+    verify_otp,
+)
+
+
+def test_generate_otp_default_length_and_charset():
+    for _ in range(50):
+        code = generate_otp()
+        assert isinstance(code, str)
+        assert len(code) == 6
+        assert code.isdigit()
+
+
+@pytest.mark.parametrize("length", [4, 8, 10])
+def test_generate_otp_configurable_length(length):
+    assert len(generate_otp(length)) == length
+
+
+def test_hash_otp_returns_sha256_hex_never_raw():
+    record = hash_otp("123456")
+    assert isinstance(record, OtpRecord)
+    assert len(record.code_hash) == 64
+    assert all(char in "0123456789abcdef" for char in record.code_hash)
+    assert record.code_hash == hashlib.sha256(b"123456").hexdigest()
+    assert record.code_hash != "123456"
+
+
+def test_hash_otp_expires_at_is_tz_aware_and_respects_ttl():
+    before = datetime.now(timezone.utc)
+    record = hash_otp("123456", ttl_seconds=60)
+    assert record.expires_at.tzinfo is not None
+    assert record.expires_at.utcoffset() is not None
+    assert before + timedelta(seconds=59) < record.expires_at < before + timedelta(seconds=61)
+
+
+def test_hash_otp_default_ttl_is_300_seconds():
+    before = datetime.now(timezone.utc)
+    record = hash_otp("123456")
+    assert before + timedelta(seconds=299) < record.expires_at < before + timedelta(seconds=301)
+
+
+def test_verify_otp_round_trip_returns_true():
+    code = generate_otp()
+    record = hash_otp(code)
+    assert verify_otp(code, record) is True
+
+
+def test_verify_otp_round_trip_with_leading_zeros():
+    record = hash_otp("012345")
+    assert verify_otp("012345", record) is True
+
+
+def test_verify_otp_wrong_code_raises_invalid_credentials_error():
+    record = hash_otp("123456")
+    with pytest.raises(InvalidCredentialsError, match="Invalid OTP"):
+        verify_otp("654321", record)
+
+
+def _expired_record(code: str) -> OtpRecord:
+    return OtpRecord(
+        code_hash=hashlib.sha256(code.encode("utf-8")).hexdigest(),
+        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+    )
+
+
+def test_verify_otp_expired_raises_expired_otp_error():
+    record = _expired_record("123456")
+    with pytest.raises(ExpiredOtpError, match="expired"):
+        verify_otp("123456", record)
+
+
+def test_expired_error_is_distinct_from_wrong_code_error():
+    record = _expired_record("123456")
+    with pytest.raises(ExpiredOtpError) as exc_info:
+        verify_otp("123456", record)
+    assert not isinstance(exc_info.value, InvalidCredentialsError)
+
+
+def test_expired_record_rejects_even_the_correct_code_before_comparing():
+    # Expiry is checked before the digest, so an expired code reports
+    # ExpiredOtpError regardless of whether the presented code matches.
+    record = _expired_record("123456")
+    with pytest.raises(ExpiredOtpError):
+        verify_otp("123456", record)
+    with pytest.raises(ExpiredOtpError):
+        verify_otp("000000", record)
+
+
+def test_otp_record_max_attempts_is_metadata_only():
+    assert hash_otp("123456").max_attempts is None
+    record = hash_otp("123456", max_attempts=3)
+    assert record.max_attempts == 3
+
+
+def test_verify_otp_uses_constant_time_compare(monkeypatch):
+    calls = []
+    real_compare_digest = hmac.compare_digest
+
+    def spy(a, b):
+        calls.append((a, b))
+        return real_compare_digest(a, b)
+
+    monkeypatch.setattr(hmac, "compare_digest", spy)
+
+    record = hash_otp("123456")
+    assert verify_otp("123456", record) is True
+    assert calls == [(hashlib.sha256(b"123456").hexdigest(), record.code_hash)]

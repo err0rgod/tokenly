@@ -22,7 +22,15 @@ from tokenly_auth.tokens.refresh import RefreshManager, RefreshSession
 from tokenly_auth.middleware.auth import require_auth
 from tokenly_auth.middleware.ratelimit import RateLimiter, RateLimitResult
 from tokenly_auth.storage import InMemoryRateLimitStore, RateLimitStore, RevocationStore
+from tokenly_auth.http import extract_bearer_token
+from tokenly_auth.otp import OtpRecord, generate_otp, hash_otp, verify_otp
 from tokenly_auth.validators.credentials import validate_creds_structure
+from tokenly_auth.validators.policies import (
+    PasswordPolicy,
+    UsernamePolicy,
+    validate_password,
+    validate_username,
+)
 
 # Clean API Aliases
 Security = {
@@ -64,6 +72,15 @@ __all__ = [
     "InMemoryRateLimitStore",
     "require_auth",
     "validate_creds_structure",
+    "PasswordPolicy",
+    "UsernamePolicy",
+    "validate_password",
+    "validate_username",
+    "extract_bearer_token",
+    "generate_otp",
+    "hash_otp",
+    "verify_otp",
+    "OtpRecord",
     "Security",
     "TokenHandler",
     "SessionManager",
