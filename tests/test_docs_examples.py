@@ -4,7 +4,6 @@ If a documented example ever stops working, this file fails. Keep it in sync wit
 README.md — it is the contract that the docs cannot silently lie.
 """
 
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -29,6 +28,7 @@ from tokenly_auth import (
     generate_otp,
     hash_otp,
     hash_password,
+    record_failed_attempt,
     require_auth,
     reset_password,
     validate_creds_structure,
@@ -207,11 +207,13 @@ def test_readme_otp_flow():
     with pytest.raises(InvalidCredentialsError):
         verify_otp(wrong_code, record)
     # The caller counts the failed attempt so verify_otp can enforce the lockout.
-    record = replace(record, attempts=record.attempts + 1)
+    record = record_failed_attempt(record)
     assert record.attempts == 1
 
     # Once attempts reach max_attempts, even the correct code is rejected.
-    locked = replace(record, attempts=record.max_attempts)
+    locked = record
+    while locked.attempts < locked.max_attempts:
+        locked = record_failed_attempt(locked)
     with pytest.raises(AccountLockedError):
         verify_otp(code, locked)
 

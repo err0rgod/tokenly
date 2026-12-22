@@ -14,6 +14,7 @@ from tokenly_auth import (
     OtpRecord,
     generate_otp,
     hash_otp,
+    record_failed_attempt,
     verify_otp,
 )
 
@@ -124,6 +125,47 @@ def test_verify_otp_below_attempt_limit_still_verifies():
 
 def test_verify_otp_without_max_attempts_never_locks():
     record = replace(hash_otp("123456"), attempts=99)
+    assert verify_otp("123456", record) is True
+
+
+def test_record_failed_attempt_increments_attempts():
+    record = hash_otp("123456", max_attempts=5)
+    assert record_failed_attempt(record).attempts == 1
+    assert record_failed_attempt(record_failed_attempt(record)).attempts == 2
+
+
+def test_record_failed_attempt_preserves_other_fields():
+    record = hash_otp("123456", ttl_seconds=60, max_attempts=5)
+    updated = record_failed_attempt(record)
+    assert updated.code_hash == record.code_hash
+    assert updated.expires_at == record.expires_at
+    assert updated.max_attempts == record.max_attempts
+
+
+def test_record_failed_attempt_returns_new_record_leaving_original_unchanged():
+    record = hash_otp("123456", max_attempts=5)
+    updated = record_failed_attempt(record)
+    assert isinstance(updated, OtpRecord)
+    assert updated is not record
+    assert record.attempts == 0  # frozen: the original is never mutated
+
+
+def test_record_failed_attempt_reaching_max_attempts_locks_even_correct_code():
+    record = hash_otp("123456", max_attempts=3)
+    for _ in range(3):
+        record = record_failed_attempt(record)
+    assert record.attempts == 3
+    with pytest.raises(AccountLockedError, match="Maximum OTP attempts exceeded"):
+        verify_otp("123456", record)
+
+
+def test_record_failed_attempt_with_default_max_attempts_never_locks():
+    """Backwards-compat pin (#27): the default max_attempts=None means no lockout."""
+    record = hash_otp("123456")  # max_attempts default is None, unchanged
+    assert record.max_attempts is None
+    for _ in range(20):
+        record = record_failed_attempt(record)
+    assert record.attempts == 20
     assert verify_otp("123456", record) is True
 
 

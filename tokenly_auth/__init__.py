@@ -23,7 +23,7 @@ from tokenly_auth.middleware.auth import require_auth
 from tokenly_auth.middleware.ratelimit import RateLimiter, RateLimitResult
 from tokenly_auth.storage import InMemoryRateLimitStore, RateLimitStore, RevocationStore
 from tokenly_auth.http import extract_bearer_token
-from tokenly_auth.otp import OtpRecord, generate_otp, hash_otp, verify_otp
+from tokenly_auth.otp import OtpRecord, generate_otp, hash_otp, record_failed_attempt, verify_otp
 from tokenly_auth.validators.credentials import validate_creds_structure
 from tokenly_auth.validators.policies import (
     PasswordPolicy,
@@ -70,6 +70,7 @@ __all__ = [
     "extract_bearer_token",
     "generate_otp",
     "hash_otp",
+    "record_failed_attempt",
     "verify_otp",
     "OtpRecord",
     "TokenHandler",

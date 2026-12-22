@@ -5,21 +5,29 @@ This module is deliberately persistence- and transport-free: it generates
 numeric codes, hashes them for safe storage, and verifies presented codes in
 constant time. The caller owns delivery (email, SMS, authenticator app) and
 persistence of the :class:`OtpRecord` fields - including incrementing
-``attempts`` on each failed verification. When the record carries a
-``max_attempts`` limit, :func:`verify_otp` enforces it and raises
-:class:`AccountLockedError` once the budget is spent. No I/O happens anywhere
-in this module, and raw codes are never stored or logged.
+``attempts`` on each failed verification, which :func:`record_failed_attempt`
+does in one call. When the record carries a ``max_attempts`` limit,
+:func:`verify_otp` enforces it and raises :class:`AccountLockedError` once the
+budget is spent. No I/O happens anywhere in this module, and raw codes are
+never stored or logged.
 
 The stored hash is unsalted SHA-256 over a 10^6 code space by design: at six
 digits salting adds no meaningful brute-force resistance, so the real
 mitigations are the short TTL and the ``max_attempts`` lockout. Both are
 enforced here; persisting the record fields stays with the caller.
+
+Warning:
+    ``max_attempts=None`` (the default on :func:`hash_otp`) disables the
+    lockout entirely, leaving the 10^6 code space brute-forceable within the
+    TTL. Deployments SHOULD set a small limit (e.g. ``max_attempts=5``) and
+    persist the record returned by :func:`record_failed_attempt` after every
+    failed verification.
 """
 
 import hashlib
 import hmac
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -76,10 +84,10 @@ class OtpRecord:
             :func:`verify_otp`. ``None`` (the default) disables lockout.
         attempts (int): Failed verification attempts so far, persisted by the
             caller. After each :class:`InvalidCredentialsError` the caller
-            stores an updated record (e.g. via ``dataclasses.replace``) with
-            ``attempts`` incremented; once ``attempts`` reaches a configured
-            ``max_attempts``, :func:`verify_otp` raises
-            :class:`AccountLockedError` even for the correct code.
+            stores the new record returned by :func:`record_failed_attempt`;
+            once ``attempts`` reaches a configured ``max_attempts``,
+            :func:`verify_otp` raises :class:`AccountLockedError` even for the
+            correct code.
     """
 
     code_hash: str
@@ -97,7 +105,11 @@ def hash_otp(code: str, ttl_seconds: int = 300, max_attempts: Optional[int] = No
         ttl_seconds (int): Seconds until the code expires. Defaults to 300.
         max_attempts (int, optional): Attempt limit copied verbatim onto the
             record. See :class:`OtpRecord` for how :func:`verify_otp` enforces
-            it against the caller-persisted ``attempts`` counter.
+            it against the caller-persisted ``attempts`` counter. The default
+            ``None`` disables lockout entirely; prefer a small limit (e.g.
+            ``max_attempts=5``), because the 10^6 code space is otherwise
+            brute-forceable within the TTL. Use :func:`record_failed_attempt`
+            to keep the counter in one call.
 
     Returns:
         OtpRecord: A record carrying the SHA-256 hex digest of ``code`` and a
@@ -106,6 +118,28 @@ def hash_otp(code: str, ttl_seconds: int = 300, max_attempts: Optional[int] = No
     digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)
     return OtpRecord(code_hash=digest, expires_at=expires_at, max_attempts=max_attempts)
+
+
+def record_failed_attempt(record: OtpRecord) -> OtpRecord:
+    """Count a failed verification against an OTP record.
+
+    :class:`OtpRecord` is frozen, so this helper returns a NEW record with
+    ``attempts`` incremented by one; the original is never mutated. The caller
+    must persist the returned record in place of the old one - call this once
+    per :class:`InvalidCredentialsError` from :func:`verify_otp`, or the
+    lockout budget is never spent.
+
+    Args:
+        record (OtpRecord): The stored record produced by :func:`hash_otp`,
+            carrying the caller-persisted ``attempts`` counter.
+
+    Returns:
+        OtpRecord: A new record identical to ``record`` except with
+            ``attempts`` incremented by one. Once ``attempts`` reaches a
+            configured ``max_attempts``, :func:`verify_otp` raises
+            :class:`AccountLockedError` even for the correct code.
+    """
+    return replace(record, attempts=record.attempts + 1)
 
 
 def verify_otp(code: str, record: OtpRecord) -> bool:
