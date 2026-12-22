@@ -46,16 +46,14 @@ class JWTHandler:
     def create_jwt(
         self,
         sub: str,
-        jwt_mins: Optional[int] = 15,
-        refresh_days: Optional[int] = 7,
+        jwt_mins: int = 15,
+        refresh_days: int = 7,
         issuer: Optional[str] = None,
         audience: Optional[str] = None,
         not_before: Optional[Union[datetime, timedelta]] = None,
         scopes: Optional[list] = None,
         roles: Optional[list] = None,
         extra_claims: Optional[dict] = None,
-        *args,
-        **kwargs,
     ) -> dict:
         """
         Generates access and refresh tokens.

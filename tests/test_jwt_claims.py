@@ -51,6 +51,20 @@ def test_extra_claims_collision_with_reserved_claim_raises(handler):
         handler.create_jwt(sub="user-1", extra_claims={"exp": 9999999999})
 
 
+def test_create_jwt_rejects_unknown_keyword_arguments(handler):
+    """Misspelled or unknown kwargs must fail loudly instead of being ignored (#23).
+
+    create_jwt no longer swallows ``**kwargs``: ``jwt_min=5`` (a typo for
+    ``jwt_mins``) used to mint a default-expiry token silently; now the
+    signature itself rejects it with TypeError.
+    """
+    with pytest.raises(TypeError):
+        handler.create_jwt(sub="user-1", jwt_min=5)
+
+    with pytest.raises(TypeError):
+        handler.create_jwt(sub="user-1", typo_param=True)
+
+
 def test_wrong_audience_rejected(handler):
     token = handler.create_jwt(sub="user-1", audience="api://payments")["access_token"]
 
