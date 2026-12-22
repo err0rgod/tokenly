@@ -8,6 +8,7 @@ against the methods described here. A small in-memory reference store is
 included for tests and demos - it is NOT for production use.
 """
 
+import threading
 import time
 from typing import Optional, Protocol, runtime_checkable
 
@@ -24,6 +25,18 @@ class RateLimitStore(Protocol):
     the seconds until ``key`` expires (``None`` when unknown). The rate
     limiter uses it, when present, to report accurate reset times; otherwise
     it falls back to the configured window.
+
+    Atomicity:
+        :meth:`tokenly_auth.RateLimiter.check` (and ``check_limit``) calls
+        ``incr(key)`` and then ``expire(key, window)`` as two SEPARATE store
+        calls. On a network backend (Redis et al.) a crash or connection
+        drop between them leaves a counter key with no TTL, permanently
+        counting against that identifier until it is cleaned up manually.
+        Implementations SHOULD therefore make the increment-with-expiry
+        sequence atomic - for Redis, ``SET key 1 EX window NX`` followed by
+        ``INCR key``, or a Lua script running both commands server-side. The
+        bundled :class:`InMemoryRateLimitStore` makes the pair atomic with a
+        ``threading.Lock`` (single process only).
     """
 
     def incr(self, key: str) -> int:
@@ -77,10 +90,15 @@ class InMemoryRateLimitStore:
 
     Expiry uses ``time.monotonic`` and is enforced lazily: expired keys are
     purged the next time they are touched via :meth:`incr` or :meth:`ttl`.
+
+    All reads and writes of the counter and expiry maps are guarded by a
+    ``threading.Lock``, so concurrent threads in one process cannot corrupt
+    state or interleave an ``incr``/``expire`` pair.
     """
 
     def __init__(self) -> None:
         """Initializes an empty store."""
+        self._lock = threading.Lock()
         self._counters: dict = {}
         self._expires_at: dict = {}
 
@@ -94,9 +112,10 @@ class InMemoryRateLimitStore:
             int: The new counter value, reset to 1 once the previous
                 window has expired.
         """
-        self._purge_if_expired(key)
-        self._counters[key] = self._counters.get(key, 0) + 1
-        return self._counters[key]
+        with self._lock:
+            self._purge_if_expired(key)
+            self._counters[key] = self._counters.get(key, 0) + 1
+            return self._counters[key]
 
     def expire(self, key: str, seconds: int) -> None:
         """Set ``key`` to be removed after ``seconds`` seconds.
@@ -105,7 +124,8 @@ class InMemoryRateLimitStore:
             key (str): Counter key.
             seconds (int): Time to live in seconds.
         """
-        self._expires_at[key] = time.monotonic() + seconds
+        with self._lock:
+            self._expires_at[key] = time.monotonic() + seconds
 
     def ttl(self, key: str) -> Optional[int]:
         """Return the seconds until ``key`` expires.
@@ -117,17 +137,22 @@ class InMemoryRateLimitStore:
             Optional[int]: Whole seconds remaining (rounded up), or None when
                 the key is unknown, already expired, or has no expiry set.
         """
-        self._purge_if_expired(key)
-        expires_at = self._expires_at.get(key)
-        if expires_at is None:
-            return None
-        remaining = expires_at - time.monotonic()
-        if remaining <= 0:
-            return None
-        return int(remaining) + 1
+        with self._lock:
+            self._purge_if_expired(key)
+            expires_at = self._expires_at.get(key)
+            if expires_at is None:
+                return None
+            remaining = expires_at - time.monotonic()
+            if remaining <= 0:
+                return None
+            return int(remaining) + 1
 
     def _purge_if_expired(self, key: str) -> None:
-        """Drop ``key`` when its expiry time has passed."""
+        """Drop ``key`` when its expiry time has passed.
+
+        Must only be called with ``self._lock`` held; it mutates state
+        without acquiring the lock itself.
+        """
         expires_at = self._expires_at.get(key)
         if expires_at is not None and time.monotonic() >= expires_at:
             self._counters.pop(key, None)
