@@ -127,6 +127,18 @@ def test_verify_otp_without_max_attempts_never_locks():
     assert verify_otp("123456", record) is True
 
 
+def test_verify_otp_with_naive_expires_at_raises_typed_error():
+    """A naive record.expires_at must raise a TokenlyError, never a raw TypeError (#21)."""
+    record = OtpRecord(
+        code_hash=hashlib.sha256(b"123456").hexdigest(),
+        expires_at=datetime.now() + timedelta(seconds=60),  # intentionally tz-naive
+    )
+
+    with pytest.raises(InvalidCredentialsError, match="expires_at") as exc_info:
+        verify_otp("123456", record)
+    assert not isinstance(exc_info.value, TypeError)
+
+
 def test_lockout_is_checked_before_expiry_and_digest():
     """Fail-closed order: lockout wins over both expiry and a correct code."""
     record = OtpRecord(

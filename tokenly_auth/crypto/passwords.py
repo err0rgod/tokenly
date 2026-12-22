@@ -17,6 +17,23 @@ ph = PasswordHasher()
 logger = logging.getLogger(__name__)
 
 
+def _require_aware(value: datetime, field: str) -> None:
+    """Raises a typed error when a caller-supplied datetime is timezone-naive.
+
+    Args:
+        value (datetime): The datetime to validate.
+        field (str): Name of the field, used in the error message.
+
+    Raises:
+        InvalidCredentialsError: If ``value`` lacks tzinfo; naive datetimes
+            cannot be compared against the aware UTC clock used internally.
+    """
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise InvalidCredentialsError(
+            f"{field} must be a timezone-aware UTC datetime, not a naive datetime"
+        )
+
+
 def hash_password(password: str, user_id: Optional[str] = None) -> str:
     """
     Hashes the user's password using Argon2.
@@ -55,8 +72,13 @@ def verify_password(
 
     Raises:
         AccountLockedError: If the account is currently locked.
+        InvalidCredentialsError: If ``locked_until`` is a timezone-naive
+            datetime (e.g. from ``datetime.utcnow()`` or a naive database
+            timestamp); it cannot be compared against the aware UTC clock.
     """
     now = datetime.now(timezone.utc)
+    if locked_until is not None:
+        _require_aware(locked_until, "locked_until")
     if locked_until and now < locked_until:
         logger.warning(f"account locked of user {user_id}")
         raise AccountLockedError("Account Locked Try again Later.")

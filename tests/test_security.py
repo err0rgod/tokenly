@@ -1,4 +1,13 @@
-from tokenly_auth import hash_password, reset_password, verify_password
+from datetime import datetime, timedelta
+
+import pytest
+
+from tokenly_auth import (
+    InvalidCredentialsError,
+    hash_password,
+    reset_password,
+    verify_password,
+)
 
 
 def test_password_hashing():
@@ -26,6 +35,17 @@ def test_password_verification_failure():
     hashed = hash_password(plain)
 
     assert verify_password("WrongPassword", hashed) is False
+
+
+def test_verify_password_with_naive_locked_until_raises_typed_error():
+    """A naive locked_until must raise a TokenlyError, never a raw TypeError (#21)."""
+    plain = "SecurePassword123!"
+    hashed = hash_password(plain)
+    naive_lock = datetime.now() + timedelta(minutes=5)  # intentionally tz-naive
+
+    with pytest.raises(InvalidCredentialsError, match="locked_until") as exc_info:
+        verify_password(plain, hashed, locked_until=naive_lock)
+    assert not isinstance(exc_info.value, TypeError)
 
 
 def test_password_reset():

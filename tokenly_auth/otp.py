@@ -32,6 +32,23 @@ from tokenly_auth.exceptions import (
 _DIGITS = "0123456789"
 
 
+def _require_aware(value: datetime, field: str) -> None:
+    """Raises a typed error when a caller-supplied datetime is timezone-naive.
+
+    Args:
+        value (datetime): The datetime to validate.
+        field (str): Name of the field, used in the error message.
+
+    Raises:
+        InvalidCredentialsError: If ``value`` lacks tzinfo; naive datetimes
+            cannot be compared against the aware UTC clock used internally.
+    """
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise InvalidCredentialsError(
+            f"{field} must be a timezone-aware UTC datetime, not a naive datetime"
+        )
+
+
 def generate_otp(length: int = 6) -> str:
     """Generate a numeric one-time password using a CSPRNG.
 
@@ -112,11 +129,15 @@ def verify_otp(code: str, record: OtpRecord) -> bool:
         AccountLockedError: If ``record.max_attempts`` is set and
             ``record.attempts`` has already reached it.
         ExpiredOtpError: If the current time is at or past ``record.expires_at``.
-        InvalidCredentialsError: If the code does not match the stored digest.
+        InvalidCredentialsError: If the code does not match the stored digest,
+            or if ``record.expires_at`` is a timezone-naive datetime (e.g. from
+            ``datetime.utcnow()`` or a naive database timestamp); it cannot be
+            compared against the aware UTC clock.
     """
     if record.max_attempts is not None and record.attempts >= record.max_attempts:
         raise AccountLockedError("Maximum OTP attempts exceeded")
 
+    _require_aware(record.expires_at, "OtpRecord.expires_at")
     if datetime.now(timezone.utc) >= record.expires_at:
         raise ExpiredOtpError("OTP has expired")
 
