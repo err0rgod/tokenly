@@ -137,6 +137,7 @@ class JWTHandler:
         required_scopes: Optional[list] = None,
         required_roles: Optional[list] = None,
         is_revoked: Optional[Callable[[dict], bool]] = None,
+        leeway: Optional[float] = None,
     ) -> dict:
         """
         Verifies and decodes a JWT access token.
@@ -161,6 +162,10 @@ class JWTHandler:
             required_roles (list[str], optional): Roles the token must carry.
             is_revoked (callable, optional): ``is_revoked(payload) -> bool``.
                 Truthy means the token has been revoked. Defaults to None.
+            leeway (float, optional): Seconds of clock-skew tolerance applied
+                to the ``exp``, ``nbf`` and ``iat`` claims, e.g. 30 for
+                distributed deployments. Defaults to None, which keeps strict
+                checking (PyJWT's default of 0 seconds).
 
         Returns:
             dict: The decoded token payload.
@@ -179,6 +184,7 @@ class JWTHandler:
                 algorithms=[self.algorithm],
                 audience=audience,
                 issuer=issuer,
+                leeway=leeway if leeway is not None else 0,
             )
         except jwt.ExpiredSignatureError:
             logger.warning("Token has expired")
