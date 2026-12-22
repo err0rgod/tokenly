@@ -48,6 +48,20 @@ def test_verify_password_with_naive_locked_until_raises_typed_error():
     assert not isinstance(exc_info.value, TypeError)
 
 
+def test_verify_password_with_none_hash_raises_typed_error():
+    """A missing stored hash is corrupt data, not a wrong password (#22)."""
+    with pytest.raises(InvalidCredentialsError, match="hash") as exc_info:
+        verify_password("pw", None)
+    assert not isinstance(exc_info.value, TypeError)
+
+
+def test_verify_password_with_malformed_hash_raises_typed_error():
+    """An undecodable stored hash is corrupt data, not a wrong password (#22)."""
+    with pytest.raises(InvalidCredentialsError, match="hash") as exc_info:
+        verify_password("pw", "not-an-argon2-hash")
+    assert not isinstance(exc_info.value, TypeError)
+
+
 def test_password_reset():
     """Test the password reset utility."""
     old_plain = "OldPassword123!"
