@@ -29,7 +29,7 @@ class JWTHandler:
 
     Attributes:
         SECRET_KEY (str): The secret key used for signing and verifying tokens.
-        algorithm (str): The algorithm used for JWT encoding/decoding (default: "RS256").
+        algorithm (str): The algorithm used for JWT encoding/decoding (default: "HS256").
     """
 
     def __init__(self, SECRET_KEY: str, algorithm: Optional[str] = "HS256") -> None:
@@ -38,7 +38,7 @@ class JWTHandler:
 
         Args:
             SECRET_KEY (str): Secret key for JWT.
-            algorithm (str, optional): JWT signing algorithm. Defaults to "RS256".
+            algorithm (str, optional): JWT signing algorithm. Defaults to "HS256".
         """
         self.SECRET_KEY = SECRET_KEY
         self.algorithm = algorithm
@@ -67,7 +67,11 @@ class JWTHandler:
             jwt_mins (int, optional): Access token validity in minutes.
             refresh_days (int, optional): Refresh token validity in days.
             issuer (str, optional): Value for the ``iss`` claim.
-            audience (str, optional): Value for the ``aud`` claim.
+            audience (str, optional): Value for the ``aud`` claim. Note that a
+                token minted with ``audience`` fails ``verify_jwt`` with
+                InvalidTokenError("Invalid audience") unless the same audience
+                value is passed to ``verify_jwt``. This is PyJWT's secure
+                default and intentional.
             not_before (datetime | timedelta, optional): Value for the ``nbf`` claim.
                 A timedelta is relative to now; a datetime is used as-is.
             scopes (list[str], optional): Granted scopes, emitted as the ``scopes`` claim.
@@ -75,7 +79,7 @@ class JWTHandler:
             extra_claims (dict, optional): Additional custom claims merged into the payload.
 
         Returns:
-            dict: Contains 'access_token' and 'refresh_token' and 'refresh_day'.
+            dict: Contains 'access_token' and 'refresh_token' and 'refresh_days'.
 
         Raises:
             InvalidTokenError: If ``extra_claims`` collides with a reserved claim.
@@ -148,6 +152,10 @@ class JWTHandler:
         Args:
             token (str): The encoded JWT token string.
             audience (str, optional): Expected ``aud`` value. Defaults to None.
+                A token minted with an ``aud`` claim fails verification with
+                InvalidTokenError("Invalid audience") unless the same audience
+                value is passed here. This is PyJWT's secure default and
+                intentional.
             issuer (str, optional): Expected ``iss`` value. Defaults to None.
             required_scopes (list[str], optional): Scopes the token must carry.
             required_roles (list[str], optional): Roles the token must carry.
