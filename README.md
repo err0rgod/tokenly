@@ -190,7 +190,8 @@ if not result.allowed:
 
 `check()` never raises; it returns a `RateLimitResult` (`allowed`, `limit`, `used`,
 `remaining`, `reset_after`, `key`). If you prefer the raising style, `check_limit()` still
-raises `RateLimitExceeded` carrying `retry_after`:
+raises `RateLimitExceeded`. Its `retry_after` matches `reset_after` and reports the seconds
+until reset. If the store provides no usable TTL, both use the configured window.
 
 ```python
 from tokenly_auth import RateLimitExceeded
@@ -198,7 +199,7 @@ from tokenly_auth import RateLimitExceeded
 try:
     limiter.check_limit(identifier="203.0.113.7", action="login")
 except RateLimitExceeded as exc:
-    retry_after = exc.retry_after  # 60
+    retry_after = exc.retry_after
 ```
 
 ### 6. Bring your own store

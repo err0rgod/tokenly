@@ -13,6 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   returns a fresh pair instead of revoking the whole family, so concurrent double-submits
   no longer log the user out. Setting it to 0 restores strict revoke-on-every-replay.
 
+### Fixed
+- `RateLimiter.check_limit()` now reports the remaining seconds until reset in both
+  `RateLimitExceeded.retry_after` and the error message when the store provides a usable TTL (#26).
+
 ## [3.0.0] - 2026-12-21
 
 ### Removed

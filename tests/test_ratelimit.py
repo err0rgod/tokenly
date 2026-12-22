@@ -159,3 +159,17 @@ def test_check_limit_backwards_compatible_returns_int_and_raises():
         limiter.check_limit("1.2.3.4")
     assert exc_info.value.retry_after == 25
     assert str(exc_info.value) == "Rate limit exceeded. Try again in 25 seconds"
+
+
+@pytest.mark.parametrize("ttl, expected", [(35, 35), (5, 5), (1, 1), (None, 60), (0, 60), (-1, 60)])
+def test_check_limit_reports_remaining_ttl_or_window(ttl, expected):
+    store = FakeStoreWithTtl(ttl_value=60)
+    limiter = RateLimiter(store, max_requests=1, window=60)
+    assert limiter.check_limit("alice") == 1
+
+    store.ttl_value = ttl
+    with pytest.raises(RateLimitExceeded) as exc_info:
+        limiter.check_limit("alice")
+
+    assert exc_info.value.retry_after == expected
+    assert str(exc_info.value) == f"Rate limit exceeded. Try again in {expected} seconds"
