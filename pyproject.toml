@@ -65,6 +65,9 @@ dev = [
 where = ["."]
 include = ["tokenly_auth*"]
 
+[tool.setuptools.package-data]
+tokenly_auth = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
