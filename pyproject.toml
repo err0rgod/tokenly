@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tokenly-auth"
-version = "3.0.0"
+version = "3.0.1"
 authors = [
   { name="err0rgod", email="nirbhayerror@gmail.com" },
 ]
