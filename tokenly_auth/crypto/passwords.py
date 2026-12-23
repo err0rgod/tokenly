@@ -17,6 +17,23 @@ ph = PasswordHasher()
 logger = logging.getLogger(__name__)
 
 
+def _require_aware(value: datetime, field: str) -> None:
+    """Raises a typed error when a caller-supplied datetime is timezone-naive.
+
+    Args:
+        value (datetime): The datetime to validate.
+        field (str): Name of the field, used in the error message.
+
+    Raises:
+        InvalidCredentialsError: If ``value`` lacks tzinfo; naive datetimes
+            cannot be compared against the aware UTC clock used internally.
+    """
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise InvalidCredentialsError(
+            f"{field} must be a timezone-aware UTC datetime, not a naive datetime"
+        )
+
+
 def hash_password(password: str, user_id: Optional[str] = None) -> str:
     """
     Hashes the user's password using Argon2.
@@ -55,18 +72,39 @@ def verify_password(
 
     Raises:
         AccountLockedError: If the account is currently locked.
+        InvalidCredentialsError: If ``locked_until`` is a timezone-naive
+            datetime (e.g. from ``datetime.utcnow()`` or a naive database
+            timestamp); it cannot be compared against the aware UTC clock.
+            Also raised when the stored hash is missing, not a ``str``, or
+            undecodable: corrupt stored credentials are a data-integrity
+            failure, distinct from a wrong password, which returns False.
     """
     now = datetime.now(timezone.utc)
+    if locked_until is not None:
+        _require_aware(locked_until, "locked_until")
     if locked_until and now < locked_until:
         logger.warning(f"account locked of user {user_id}")
         raise AccountLockedError("Account Locked Try again Later.")
 
+    if not isinstance(hash, str):
+        raise InvalidCredentialsError(
+            "Stored password hash must be a str, got "
+            f"{type(hash).__name__}: the stored credentials are corrupt or missing"
+        )
+
     try:
         # Argon2 verify expects (hash, password)
         return ph.verify(hash, password)
-    except Exception as e:
-        logger.warning(f"Verification failed for {user_id}: {str(e)}")
+    except argon2.exceptions.VerifyMismatchError:
+        # Genuine wrong password: mismatch is a normal False, not an error.
+        # VerifyMismatchError subclasses VerificationError, so it must be
+        # caught first.
+        logger.warning(f"Verification failed for {user_id}: password mismatch")
         return False
+    except (argon2.exceptions.VerificationError, argon2.exceptions.InvalidHashError) as e:
+        # Corrupt or undecodable stored hash: a data-integrity failure the
+        # caller must hear about, not a wrong password.
+        raise InvalidCredentialsError("Stored password hash is corrupt or undecodable") from e
 
 
 def reset_password(

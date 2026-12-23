@@ -17,9 +17,30 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from tokenly_auth.exceptions import ExpiredTokenError, RefreshTokenReuseError
+from tokenly_auth.exceptions import (
+    ExpiredTokenError,
+    InvalidTokenError,
+    RefreshTokenReuseError,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def _require_aware(value: datetime, field: str) -> None:
+    """Raises a typed error when a caller-supplied datetime is timezone-naive.
+
+    Args:
+        value (datetime): The datetime to validate.
+        field (str): Name of the field, used in the error message.
+
+    Raises:
+        InvalidTokenError: If ``value`` lacks tzinfo; naive datetimes cannot be
+            compared against the aware UTC clock used internally.
+    """
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise InvalidTokenError(
+            f"{field} must be a timezone-aware UTC datetime, not a naive datetime"
+        )
 
 
 @dataclass
@@ -139,6 +160,9 @@ class RefreshManager:
             RefreshTokenReuseError: If the presented token does not match the
                 session's stored hash (stale or foreign token).
             ExpiredTokenError: If the session has already expired.
+            InvalidTokenError: If ``session.expires_at`` is a timezone-naive
+                datetime (e.g. from ``datetime.utcnow()`` or a naive database
+                timestamp); it cannot be compared against the aware UTC clock.
         """
         if not hmac.compare_digest(
             self.hash_refresh_token(presented_raw_token), session.token_hash
@@ -147,6 +171,7 @@ class RefreshManager:
             logger.warning("Refresh token reuse detected for family %s", session.family_id)
             raise RefreshTokenReuseError("Refresh token reuse detected")
 
+        _require_aware(session.expires_at, "RefreshSession.expires_at")
         now = datetime.now(timezone.utc)
         if now >= session.expires_at:
             logger.info("Refresh session %s has expired", session.jti)

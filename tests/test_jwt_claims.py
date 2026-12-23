@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from tokenly_auth import (
+    ExpiredTokenError,
     InsufficientScopeError,
     InvalidTokenError,
     RevokedTokenError,
@@ -49,6 +50,20 @@ def test_extra_claims_collision_with_reserved_claim_raises(handler):
 
     with pytest.raises(InvalidTokenError, match="reserved claims"):
         handler.create_jwt(sub="user-1", extra_claims={"exp": 9999999999})
+
+
+def test_create_jwt_rejects_unknown_keyword_arguments(handler):
+    """Misspelled or unknown kwargs must fail loudly instead of being ignored (#23).
+
+    create_jwt no longer swallows ``**kwargs``: ``jwt_min=5`` (a typo for
+    ``jwt_mins``) used to mint a default-expiry token silently; now the
+    signature itself rejects it with TypeError.
+    """
+    with pytest.raises(TypeError):
+        handler.create_jwt(sub="user-1", jwt_min=5)
+
+    with pytest.raises(TypeError):
+        handler.create_jwt(sub="user-1", typo_param=True)
 
 
 def test_wrong_audience_rejected(handler):
@@ -181,3 +196,37 @@ def test_require_auth_rejects_revoked_token(handler):
 
     with pytest.raises(RevokedTokenError, match="Token has been revoked"):
         route(token)
+
+
+def test_leeway_allows_recently_expired_token(handler):
+    """An expired token still fails by default but verifies with enough leeway (#28).
+
+    jwt_mins=-1 mints a token already 60 seconds past expiry, so the leeway
+    must exceed 60 seconds; 120 covers it with margin against test timing.
+    """
+    token = handler.create_jwt(sub="user-1", jwt_mins=-1)["access_token"]
+
+    with pytest.raises(ExpiredTokenError, match="Token has Expired"):
+        handler.verify_jwt(token)
+
+    payload = handler.verify_jwt(token, leeway=120)
+    assert payload["sub"] == "user-1"
+
+
+def test_leeway_allows_near_future_nbf(handler):
+    """A near-future nbf is immature by default but passes when leeway covers the gap (#28)."""
+    token = handler.create_jwt(sub="user-1", not_before=timedelta(seconds=2))["access_token"]
+
+    with pytest.raises(InvalidTokenError, match="Token not yet valid"):
+        handler.verify_jwt(token)
+
+    payload = handler.verify_jwt(token, leeway=5)
+    assert payload["sub"] == "user-1"
+
+
+def test_leeway_default_is_strict(handler):
+    """Omitting leeway keeps the strict pre-#28 behavior for existing callers."""
+    token = handler.create_jwt(sub="user-1", jwt_mins=-1)["access_token"]
+
+    with pytest.raises(ExpiredTokenError):
+        handler.verify_jwt(token, leeway=None)

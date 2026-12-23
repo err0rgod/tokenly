@@ -106,6 +106,28 @@ def test_rotate_expired_session_raises_expired_error(manager):
         manager.rotate(expired, "raw")
 
 
+def test_rotate_with_naive_expires_at_raises_typed_error(manager):
+    """A naive session.expires_at must raise a TokenlyError, never a raw TypeError (#21).
+
+    Callers rehydrating sessions from naive database timestamps (e.g. SQLite
+    CURRENT_TIMESTAMP) used to hit "can't compare offset-naive and offset-aware
+    datetimes". The boundary now fails loudly with a typed error naming the field.
+    """
+    naive = datetime.now() + timedelta(days=1)  # intentionally tz-naive
+    session = RefreshSession(
+        raw_token="raw",
+        token_hash=manager.hash_refresh_token("raw"),
+        jti="jti-1",
+        family_id="family-1",
+        issued_at=datetime.now(timezone.utc),
+        expires_at=naive,
+    )
+
+    with pytest.raises(InvalidTokenError, match="expires_at") as exc_info:
+        manager.rotate(session, "raw")
+    assert not isinstance(exc_info.value, TypeError)
+
+
 def test_reuse_is_checked_before_expiry(manager):
     """A wrong token against an expired session reports theft, not expiry.
 

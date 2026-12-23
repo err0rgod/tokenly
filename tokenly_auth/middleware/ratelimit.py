@@ -101,6 +101,11 @@ class RateLimiter:
         the store provides a usable value, and falls back to the configured
         window otherwise. This method never raises for limit excess.
 
+        Store implementers: the counter increment and its expiry are issued
+        as two separate store calls, so see the atomicity note on
+        :class:`tokenly_auth.storage.RateLimitStore` for the recommended
+        atomic increment-with-expiry pattern.
+
         Args:
             identifier (str): Unique identifier for the client (e.g., IP address
                 or username).

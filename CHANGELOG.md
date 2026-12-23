@@ -6,16 +6,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-23
+
 ### Added
 - Runnable FastAPI example with SQLite signup, login, refresh token rotation and a protected route.
 - FastAPI example: rotation leeway window (`ROTATION_LEEWAY_SECONDS`, default 10). Replaying
   a just-rotated refresh token inside the window re-rotates the family's active row and
   returns a fresh pair instead of revoking the whole family, so concurrent double-submits
   no longer log the user out. Setting it to 0 restores strict revoke-on-every-replay.
+- `verify_jwt(..., leeway=...)` clock-skew tolerance, forwarded to PyJWT's claim validation (#28).
+- `record_failed_attempt(record)` OTP helper returning a new `OtpRecord` with the attempt
+  counted, so callers can enforce the documented lockout recommendation (#27).
+- `tests/test_docs_examples.py` now pins every README `python` fence verbatim and executes the
+  pinned constants, so text drift between README.md and the suite fails CI (#30).
 
 ### Fixed
 - `RateLimiter.check_limit()` now reports the remaining seconds until reset in both
   `RateLimitExceeded.retry_after` and the error message when the store provides a usable TTL (#26).
+- Timezone-naive datetimes passed to `RefreshManager.rotate()` expiry, `verify_otp`, and
+  `verify_password` rehash surfaces now raise typed errors instead of `TypeError` or silent
+  mis-comparison (#21).
+- `verify_password` distinguishes a wrong password from a corrupt stored hash (#22).
+- `create_jwt` rejects unknown keyword arguments instead of ignoring them (#23).
+- The `py.typed` marker now ships in the wheel and sdist, so PEP 561 type checkers see the
+  annotations (#24).
+- Corrected `jwt.py` docstrings: default algorithm, the `refresh_days` key, and the audience
+  contract (#25).
+- `InMemoryRateLimitStore` is now thread-safe via a lock, and the `RateLimitStore` protocol
+  documents that backends should make the `incr`/`expire` pair atomic (#29).
 
 ## [3.0.0] - 2026-12-21
 

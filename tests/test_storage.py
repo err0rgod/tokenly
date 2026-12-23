@@ -1,6 +1,7 @@
 """Tests for the PEP 544 storage protocols and the in-memory reference store."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from tokenly_auth import InMemoryRateLimitStore, RateLimitStore, RevocationStore
 
@@ -118,3 +119,38 @@ def test_inmemory_expire_on_already_expiring_key_resets_the_window(monkeypatch):
 def test_inmemory_store_marked_not_for_production():
     doc = InMemoryRateLimitStore.__doc__ or ""
     assert "not-for-production" in doc or "NOT for production" in doc
+
+
+def test_inmemory_incr_is_exact_under_concurrent_threads():
+    """Concurrent incr() calls on one key must not lose or double-count updates."""
+    store = InMemoryRateLimitStore()
+    key = "ratelimit:login:1.2.3.4"
+    thread_count = 8
+    increments_per_thread = 250
+
+    def hammer():
+        for _ in range(increments_per_thread):
+            store.incr(key)
+
+    with ThreadPoolExecutor(max_workers=thread_count) as pool:
+        for _ in range(thread_count):
+            pool.submit(hammer)
+
+    assert store.incr(key) == thread_count * increments_per_thread + 1
+
+
+def test_inmemory_concurrent_check_pattern_always_leaves_an_expiry():
+    """Threads racing RateLimiter.check()'s incr-then-expire pair leave a TTL on the key."""
+    store = InMemoryRateLimitStore()
+    key = "ratelimit:login:1.2.3.4"
+    window = 60
+
+    def check_style_hit():
+        if store.incr(key) == 1:
+            store.expire(key, window)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for _ in range(250):
+            pool.submit(check_style_hit)
+
+    assert store.ttl(key) is not None
